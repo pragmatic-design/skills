@@ -14,6 +14,7 @@ Star rating with halves and tooltips.
 | `colors` | `colors` | string | `''` | Comma-separated threshold:color pairs, e.g. "2:red,3:orange,5:green" |
 | `clearable` | `clearable` | boolean | `false` | Allow clearing to 0 by clicking current value |
 | `label` | `label` | string | `''` | Accessible name. Empty: the rating.label component string, «Rating» in English. |
+| `icon` | `icon` | string | `'star'` | The glyph drawn for each position, a pdx-icon name ("heart"): full, empty and partly filled alike. The default, "star", is the rating's own star. |
 | `size` | `size` | 'md' \| 'sm' \| 'lg' | `'md'` | sm, md (the default) or lg: the icons' size. |
 | `value` | `value` | number | `0` | The current value. |
 
@@ -25,13 +26,15 @@ Star rating with halves and tooltips.
 | `blur()` | Removes focus from it. |
 | `clear()` | Clears the value. |
 
-**Events:** `hover` → `detail: { value }` — Fired on `hover`.; `value-change` → `detail: { value: number }` — Fired when the component writes `value`. Does not bubble.
+**Events:** `hover` → `detail: { value: number }` — The pointer is over a star: the value a click would set, or -1 when it leaves.; `value-change` → `detail: { value: number }` — Fired when the component writes `value`. Does not bubble.
 
 **Renders:** roles `slider`
 
 **States:** `:state(disabled)` — `disabled` is set.; `:state(readonly)` — `readonly` is set.; `:state(focused)` — The slider has focus.
 
 **Parts:** `[data-part="root"]` — The frame, `role="slider"`.; `[data-part="star"]` — One star; `pdx-rating-star-full`, `-half` or `-empty` says how much it is filled.
+
+**Tokens:** `--pdx-rating-color`; `--pdx-rating-empty`. Set one at `:root`, on a subtree, or on the element itself.
 
 **Form:** form-associated — inside a `<form>` it submits its value under its `name`, `form.reset()` restores the value it mounted with, and `required` / `error` set its validity.
 
@@ -75,6 +78,14 @@ are checked against the manifest above._
 </div>
 ```
 
+**Custom icon** — `icon` names a `pdx-icon` glyph drawn in place of the star, full, empty and partly filled alike. It takes the rating's size, colour and threshold colours.
+
+```html
+<pdx-rating label="How much you love it" icon="heart" precision="0.5"
+  ::value="love" color="var(--pdx-color-danger)"></pdx-rating>
+<pdx-rating label="Energy" icon="zap" value="3" size="lg"></pdx-rating>
+```
+
 **Tooltips** — Hover a star to see the label. _(from the live demo)_
 
 ```html
@@ -83,11 +94,11 @@ are checked against the manifest above._
 </div>
 ```
 
-**Threshold Colors** — Colors change based on value. Click to clear. _(from the live demo)_
+**Threshold Colors** — The value's colour fills every selected star: up to 2 in danger, 3 in warning, 4 and 5 in success. Each colour is a theme token, so it follows the theme and the scheme. Click to clear. _(from the live demo)_
 
 ```html
 <div class="demo-row">
-  <pdx-rating :value="rating4" colors="2:red,3:orange,5:green" @value-change="onRating4" clearable></pdx-rating>
+  <pdx-rating :value="rating4" colors="2:var(--pdx-color-danger-ink),3:var(--pdx-color-warning),5:var(--pdx-color-success-ink)" @value-change="onRating4" clearable></pdx-rating>
 </div>
 ```
 

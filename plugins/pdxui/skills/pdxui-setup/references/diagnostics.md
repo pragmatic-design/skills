@@ -4,7 +4,7 @@
 
 > **Formal reference:** [docs/language/diagnostics.md](https://github.com/pragmatic-design/pdxui/blob/main/docs/language/diagnostics.md) indexes the same codes by the construct that raises them.
 
-Every finding the compiler, `pdx check` and the editor report carries a `PDX_*` code — 117 of them. Each is listed here with what it means and what to write instead, generated from the catalog in `packages/compiler/src/diagnostics/`. From a terminal, `pdx explain <CODE>` prints the same entry; `--json` prints it for an agent. A finding in `pdx check --json` links its entry with `url`.
+Every finding the compiler, `pdx check` and the editor report carries a `PDX_*` code — 129 of them. Each is listed here with what it means and what to write instead, generated from the catalog in `packages/compiler/src/diagnostics/`. From a terminal, `pdx explain <CODE>` prints the same entry; `--json` prints it for an agent. A finding in `pdx check --json` links its entry with `url`.
 
 ## Defects
 
@@ -491,6 +491,14 @@ write:
 </script>
 ```
 
+### PDX_EXPOSE_GET_NOT_FUNCTION
+
+*error* — `@expose get` names something that is not a function (#1423).
+
+`@expose get name` exposes a read-only property whose getter calls the function `name` when it is read. A $signal, a $derived or a constant is not called: the getter would throw.
+
+**Fix.** Declare it as a function (`function isEmpty() { return … }`), or expose a reactive name without `get`: `@expose count;`.
+
 ### PDX_EXPOSE_UNDECLARED
 
 *error* — `@expose` names something the component does not declare.
@@ -802,6 +810,14 @@ let a = $signal(1);
 </script>
 ```
 
+### PDX_IMPORT_NAME_TAKEN
+
+*error* — A script's import from `@pdxui/core` aliased to a name the compiled module binds to another core export.
+
+The compiler writes the module's one import from `@pdxui/core` and merges the script's core imports into it. `import { component as defineComponent }` beside the `defineComponent` the module calls declared that name twice: the module did not parse, and the error came from the bundler at a column of generated code (#1254). So the compile stops at the alias, naming it and the export the compiler binds to that name. An import of the same export the compiler binds, `import { signal }` beside a `$signal`, is merged as it was.
+
+**Fix.** Choose another alias for the import.
+
 ### PDX_INLINE_BINDINGS_IGNORED
 
 *warn* — `pdx({ inlineBindings })` is given, and no longer selects a render path.
@@ -1008,9 +1024,17 @@ write:
 
 *error* — `@state` written in a shape the compiler does not recognise.
 
-A state is a name and the condition it is on for. Without both, nothing is declared and nothing sets it.
+A state is a name and the condition it is on for, `@state name = condition;`, or a name alone, `@state name;`, which the script sets by assigning its binding: the name, its camelCase when it is hyphenated, or the one `as` gives. A binding is an identifier and not a reserved word. Any other shape declares nothing, and nothing sets it.
 
-**Fix.** Write `@state name = condition;`, for example `@state expanded = open;`.
+**Fix.** Write `@state name = condition;`, for example `@state expanded = open;`, or `@state name;` and `name = on;` in the script (`@state at-top;` and `atTop = on;`; `@state blocked as held;` and `held = on;`).
+
+### PDX_MARKUP_OUTSIDE_TEMPLATE
+
+*error* — Markup in a `.pdx` outside its `<template>`, `<script>` and `<style>` blocks.
+
+The parser reads the blocks and drops the rest. A `.pdx` whose markup sits beside its `<script>` with no `<template>` compiled to a module with no component, and nothing said so: the page's tag never rendered (#1249). So anything but whitespace and comments outside the blocks stops the compile, naming its line. A file with only a `<script>`, and a `.pdx.ts` module, have nothing outside it and are unchanged.
+
+**Fix.** Move the markup into the `<template>` block; add one if the file has none.
 
 ### PDX_MODEL_ATTRIBUTE_AMBIGUOUS
 
@@ -1044,9 +1068,9 @@ write:
 
 ### PDX_MODEL_ATTRIBUTE_UNKNOWN
 
-*error* — A `@model`'s `{ attribute: … }` names a reading that does not exist.
+*error* — A `@model`'s or a `@prop`'s `{ attribute: … }` names a reading that does not exist.
 
-An attribute is read as `string`, `number`, `boolean` or `json`; any other word leaves the model with no reading to compile (#753).
+An attribute is read as `string`, `number`, `boolean` or `json`; any other word leaves the model or the prop with no reading to compile (#753, #1347).
 
 **Fix.** `{ attribute: string }`, `number`, `boolean` or `json`.
 
@@ -1173,6 +1197,68 @@ write:
 </script>
 ```
 
+### PDX_PART_EXTERNAL_DRAWN
+
+*error* — An `@part(external)` part that an element of the template carries (#1284).
+
+`external` says the template draws none of the part's elements, so the part gets no ref: the script cannot read the element by the part's name. A `data-part` in the template contradicts the declaration, and the element drawn there would be a part the script could not reach.
+
+**Fix.** Declare it with the template's parts, `@part x;`, or take `data-part="x"` off the template.
+
+Instead of:
+
+```html
+<template>
+  <div data-part="panel"></div>
+</template>
+<script>
+@part(external) panel;
+function mark(el: HTMLElement) { el.setAttribute('data-part', 'panel'); }
+</script>
+```
+
+write:
+
+```html
+<template>
+  <div data-part="panel"></div>
+</template>
+<script>
+@part panel;
+</script>
+```
+
+### PDX_PART_EXTERNAL_UNWRITTEN
+
+*error* — An `@part(external)` part written on no element: no `setAttribute('data-part', 'x')`, no `.dataset.part = 'x'`, in the script (#1284) nor in a module it imports by a relative path (#1338).
+
+An external part is one the template does not draw: the script writes it on the elements it builds, or on the page's own it marks, itself or in a module it imports by a relative path. The compiler cannot follow those elements, so it reads the writes instead: with none, the manifest lists a part no element carries, which is what `PDX_PART_MISSING` says of a template's part. Where it reads no files (`pdx check`, the editor), a script that imports a relative module is not judged.
+
+**Fix.** Write it on the element it names, `el.setAttribute('data-part', 'x')` or `el.dataset.part = 'x'`, with the name as a literal, or remove `x` from `@part`.
+
+Instead of:
+
+```html
+<template>
+  <slot></slot>
+</template>
+<script>
+@part(external) panel;
+</script>
+```
+
+write:
+
+```html
+<template>
+  <slot></slot>
+</template>
+<script>
+@part(external) panel;
+function mark(el: HTMLElement) { el.setAttribute('data-part', 'panel'); }
+</script>
+```
+
 ### PDX_PART_IN_VIEW
 
 *warn* — The script reads a `@part` that only one of its `@internal` views draws (#1110).
@@ -1213,21 +1299,21 @@ write:
 
 ### PDX_PART_NAME_TAKEN
 
-*info* — A `@part` whose name the script declares as something other than a `$signal` (a prop, a model, a slot, an import, a function, a constant), with no `:ref` on its element.
+*info* — A `@part` whose name the script declares as a slot, an import, a function or a constant, with no `:ref` on its element.
 
-A part's name is chosen by the styling contract, and the script's name keeps its meaning (#999): `@prop label` stays the label text where a part `label` would have replaced it with the element. The part is still the template's and the theme's — its `data-part`, the manifest — but the script does not read its element by that name, and with no `:ref` it does not reach it at all.
+A part's name is chosen by the styling contract, and the script's name keeps its meaning (#999): a function `clear` stays the function where a part `clear` would have replaced it with the element. The part is still the template's and the theme's — its `data-part`, the manifest — but the script does not read its element by that name, and with no `:ref` it does not reach it at all. A part named like a `@prop` or a `@model` is not reported (#1503): the script reads the prop by that name, and the part is the public name a theme styles.
 
-**Fix.** To reach the element, bind it with `:ref` to a `$signal` of another name. A `$signal` of the part's own name receives the element, as a part does. A part only a theme needs can stay as it is: the finding is information.
+**Fix.** To reach the element, bind it with `:ref` to a `$signal` of another name. A `$signal` of the part's own name receives the element, as a part does. A part only a theme needs can stay as it is: the finding is information, and a `pdx-ignore` with the reason says so.
 
 Instead of:
 
 ```html
 <template>
-  <span data-part="label">{{ label }}</span>
+  <button data-part="clear" @click="clear">x</button>
 </template>
 <script>
-@prop label: string = '';
-@part label;
+@part clear;
+function clear() {}
 </script>
 ```
 
@@ -1235,12 +1321,12 @@ write:
 
 ```html
 <template>
-  <span data-part="label" :ref="labelEl">{{ label }}</span>
+  <button data-part="clear" :ref="clearEl" @click="clear">x</button>
 </template>
 <script>
-@prop label: string = '';
-@part label;
-let labelEl = $signal<HTMLElement | null>(null);
+@part clear;
+function clear() {}
+let clearEl = $signal<HTMLElement | null>(null);
 </script>
 ```
 
@@ -1344,6 +1430,36 @@ let count = $signal(0);
 </script>
 ```
 
+### PDX_PROP_ATTRIBUTE_AMBIGUOUS
+
+*warn* — A `@prop`'s type unites values whose attribute is read differently, so its attribute is not observed.
+
+A prop of `number | 'auto'` is an Object prop (#960): its attribute is not observed, so a change of `columns` after mount sets nothing, the one present at mount is read as JSON (`"2"` as the number 2), and the manifest lists no attribute for it. The type cannot say whether the attribute is a string, a number or a boolean when it unites several of them (#1347). A union with an object type, `DataSource<T> | null`, is a property by intent and is not reported.
+
+**Fix.** Say how the attribute is read: `@prop columns: number | 'auto' = 3 { attribute: string };`
+
+Instead of:
+
+```html
+<template>
+  <p>{{ columns }}</p>
+</template>
+<script>
+@prop columns: number | 'auto' = 3;
+</script>
+```
+
+write:
+
+```html
+<template>
+  <p>{{ columns }}</p>
+</template>
+<script>
+@prop columns: number | 'auto' = 3 { attribute: string };
+</script>
+```
+
 ### PDX_PROP_INVALID_TYPE
 
 *warn* — A `@prop`'s type annotation is malformed.
@@ -1359,6 +1475,36 @@ Unbalanced brackets or a trailing `|`, `&` or `,` — the generated `.d.ts` may 
 It reaches the prop only because the compiler knows the component; written for an unknown element it would not.
 
 **Fix.** Write the declared name: `:maxItems`. `pdx check --fix` and the editor apply it.
+
+### PDX_PROP_NAME_RESERVED
+
+*error* — A `@prop`'s name is a reserved word of JavaScript, which no script can read as a name.
+
+`@prop for: string` compiled to `const for = …`, a module that does not parse, reported as the compiler's own fault (#1239). The script and the template read a prop by its name, and `for`, `class` or `default` cannot be one. The public name can stay what the platform names it, read by an alias.
+
+**Fix.** Keep the public name, and read it by an alias: `@prop for as htmlFor: string = '';` — the attribute and the property are `for`, the script and the template read `htmlFor`.
+
+Instead of:
+
+```html
+<template>
+  <label>x</label>
+</template>
+<script>
+@prop for: string = '';
+</script>
+```
+
+write:
+
+```html
+<template>
+  <label :for="htmlFor">x</label>
+</template>
+<script>
+@prop for as htmlFor: string = '';
+</script>
+```
 
 ### PDX_PROP_NO_TYPE
 
@@ -1522,6 +1668,38 @@ write:
 </script>
 ```
 
+### PDX_RUNE_MEMBER
+
+*error* — A call of a member of a rune name, `$derived.by(…)` or `$effect.pre(…)`: not a PDX form.
+
+PDX's runes are the five calls themselves. A member call on one of their names, the form another framework spells `$derived.by` or `$effect.pre`, was not read as a rune and compiled with no diagnostic: it reached the module as written, and `$derived` is not defined when it runs (#1404).
+
+**Fix.** Write the rune itself: `$derived(() => { … })` for a derived with a body, `$effect(() => { … })` for an effect; the hint names the form for the rune you wrote.
+
+Instead of:
+
+```html
+<template>
+  <p>{{ doubled }}</p>
+</template>
+<script>
+@prop n: number = 1;
+const doubled = $derived.by(() => n * 2);
+</script>
+```
+
+write:
+
+```html
+<template>
+  <p>{{ doubled }}</p>
+</template>
+<script>
+@prop n: number = 1;
+const doubled = $derived(() => n * 2);
+</script>
+```
+
 ### PDX_RUNE_POSITION
 
 *error* — A `$` rune where the compiler does not read it: `$signal`, `$derived`, `$store` that are not the whole initialiser of a top-level `let`/`const`, or `$effect`, `$watch` that are not a top-level statement.
@@ -1558,13 +1736,21 @@ function reset() {
 </script>
 ```
 
+### PDX_RUNTIME_CLASS
+
+*warn* — A CSS-only class built at run time from `pdx-` alone (`'pdx-' + name`).
+
+The compiler imports the stylesheet of every CSS-only class a component uses, and of every class a run-time prefix can reach (`'pdx-alert-' + kind` brings the alerts' sheet). `pdx-` reaches every sheet of the tier, so it imports none, and the class renders unstyled unless something else brought its sheet.
+
+**Fix.** Write the class, or a longer prefix that names its family; or import the sheet of the classes it can take (`import '@pdxui/design/surfaces/buttons';` for a button's variant), which says the compiler need not; or every sheet of the tier with `import '@pdxui/design/native';`.
+
 ### PDX_SCRIPT_EXPORT
 
 *error* — An `export` of a value in a component script.
 
-A component's script is the body of its setup, run once per instance; an `export` inside a function is a syntax error, and the module failed to load in the browser with no word from the compiler. There is nothing a component could export, so the declaration is compiled without its `export` and the line is reported. A type export (`export interface`, `export type`) is erased like any type; a `@store` module and a `.pdx.ts` module keep their exports.
+A component's script is the body of its setup, run once per instance; an `export` inside a function is a syntax error, and the module failed to load in the browser with no word from the compiler. There is nothing a component could export, so the declaration is compiled without its `export` and the line is reported. A type export (`export interface`, `export type`) is erased like any type; a re-export of another module, `export { X } from './x'`, is a statement of the module and is emitted there (#1352); a `@store` module and a `.pdx.ts` module keep their exports.
 
-**Fix.** Move what you meant to share into a `.ts` module and import it from there; inside the component, drop the `export`.
+**Fix.** Move what you meant to share into a `.ts` module and import it from there, or re-export it from the component: `export { TAX } from './tax';`. Inside the component, drop the `export`.
 
 Instead of:
 
@@ -1678,6 +1864,73 @@ write:
 <script>
 let count = $signal(0);
 @state busy = count > 0;
+</script>
+```
+
+### PDX_STATE_READ
+
+*error* — A `@state name;` read in the script or the template.
+
+A state declared with no expression is set by assignment: `shown = on` is `ctx.state('shown', on)`, with no signal behind it. Nothing holds the value to read back; CSS reads the state with `:state(shown)`. A compound write (`shown ||= x`, `shown++`) reads it too.
+
+**Fix.** Keep the value in a `$signal` and follow it with `@state shown = drawn;`, or read `:state(shown)` in CSS.
+
+Instead of:
+
+```html
+<template>
+  <p>x</p>
+</template>
+<script>
+@state shown;
+function toggle() { shown = !shown; }
+</script>
+```
+
+write:
+
+```html
+<template>
+  <p>x</p>
+</template>
+<script>
+let drawn = $signal(false);
+@state shown = drawn;
+function toggle() { drawn = !drawn; }
+</script>
+```
+
+### PDX_STATE_REDECLARED
+
+*error* — A `@state name;` whose binding the script also declares.
+
+An assignment to the binding would set the script's variable — a `let`, a function, a prop — not the state, and the state would never be set.
+
+**Fix.** Give the state another binding with `as` (`@state blocked as held;` beside `@prop blocked`), or follow the variable with `@state name = expression;`.
+
+Instead of:
+
+```html
+<template>
+  <p>x</p>
+</template>
+<script>
+@state shown;
+let shown = false;
+function show() { shown = true; }
+</script>
+```
+
+write:
+
+```html
+<template>
+  <p>x</p>
+</template>
+<script>
+@state shown as drawn;
+let shown = false;
+function show() { shown = true; drawn = true; }
 </script>
 ```
 
@@ -1823,6 +2076,36 @@ write:
 ```html
 <template>
   <p>@@media (pointer: coarse) is CSS</p>
+</template>
+<script>
+
+</script>
+```
+
+### PDX_UNKNOWN_ENTITY
+
+*warn* — A character reference HTML does not know (`&tims;`).
+
+The compiler decodes every named reference of the HTML standard, as the browser would (`&times;` is ×, `&copy` is ©). A name the standard does not have is left as written, by the browser and by the compiler, so the page shows the typo.
+
+**Fix.** Correct the name, write the character itself, or write `&amp;` for a literal `&`.
+
+Instead of:
+
+```html
+<template>
+  <button>&tims;</button>
+</template>
+<script>
+
+</script>
+```
+
+write:
+
+```html
+<template>
+  <button>&times;</button>
 </template>
 <script>
 

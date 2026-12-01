@@ -53,7 +53,7 @@ toggles only the node clicked).
 
 **Parts:** `[data-part="root"]` — The trigger, the combobox: the frame, its border and background.; `[data-part="clear"]` — The clear button, while `clearable`, something is chosen and not `disabled`.; `[data-part="popup"]` — The floating panel that holds the tree.; `[data-part="search"]` — The search field atop the panel, while `searchable`.; `[data-part="tree"]` — The `role="tree"`.; `[data-part="node"]` — A node of the tree, a `role="treeitem"` row.; `[data-part="toggle"]` — A node's expand button; a leaf's is there, hidden, to keep the labels aligned.
 
-**Tokens:** `--pdx-input-border-color` — The trigger is the text input's frame, `.pdx-input-wrap`, and reads pdx-input's tokens (#761): its border at rest (the outlined input style).; `--pdx-input-border-color-focus` — The frame's border while focused (the outlined input style).; `--pdx-input-border-width` — The frame's bottom border, in the filled input style.; `--pdx-input-focus-ring` — The ring around the frame while focused.; `--pdx-input-min-height` — The frame's height, at the md size.. Set one at `:root`, on a subtree, or on the element itself.
+**Tokens:** `--pdx-input-border-color` — The trigger is the text input's frame, `.pdx-input-wrap`, and reads pdx-input's tokens (#761): its border at rest (the outlined input style).; `--pdx-input-border-color-focus` — The frame's border while focused (the outlined input style).; `--pdx-input-border-width` — The frame's bottom border, in the filled input style.; `--pdx-input-focus-ring` — The ring around the frame while focused.; `--pdx-input-min-height` — The frame's height, at the md size.; `--pdx-select-caret-size` — The caret's box, pdx-select's caret (#1461): a theme sets it on `.pdx-select-caret` for the three pickers.; `--pdx-select-caret-stroke` — The caret's stroke width.. Set one at `:root`, on a subtree, or on the element itself.
 
 **Form:** form-associated — inside a `<form>` it submits its value under its `name`, `form.reset()` restores the value it mounted with, and `required` / `error` set its validity.
 
@@ -103,6 +103,22 @@ are checked against the manifest above._
 ```html
 <div class="demo-row">
   <pdx-tree-select label="Department" :options="departments" :value="'frontend'"></pdx-tree-select>
+</div>
+```
+
+**The arrow** — The same disclosure arrow as `pdx-tree`, shaped by the theme. Set `--pdx-disclosure-shape` to `chevron`, `triangle` or `plus` on any ancestor, with `--pdx-disclosure-size`, `-stroke`, `-rotation` and `-color`. _(from the live demo)_
+
+```html
+<div class="demo-row">
+  <div class="shape" pdx-disclosure-shape="chevron" style="--pdx-disclosure-shape: chevron">
+    <pdx-tree-select label="Chevron" expandall :options="departments" placeholder="chevron"></pdx-tree-select>
+  </div>
+  <div class="shape" pdx-disclosure-shape="triangle" style="--pdx-disclosure-shape: triangle">
+    <pdx-tree-select label="Triangle" expandall :options="departments" placeholder="triangle"></pdx-tree-select>
+  </div>
+  <div class="shape" pdx-disclosure-shape="plus" style="--pdx-disclosure-shape: plus">
+    <pdx-tree-select label="Plus" expandall :options="departments" placeholder="plus"></pdx-tree-select>
+  </div>
 </div>
 ```
 

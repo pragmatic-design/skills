@@ -48,9 +48,9 @@ tiny inline trend in a table cell or a KPI card → `pdx-sparkline`.
 | `format` | `format` | string | `''` | Gauge: value format (e.g. "{value}%") |
 | `source` | — | Record<string, unknown> \| null | `null` | DataSource binding (duck-typed) |
 
-**Renders:** roles `group`
+**Renders:** roles `figure` · `group`
 
-**Parts:** `[data-part="legend"]` — The legend, a group of buttons, while there is more than one series or slice.; `[data-part="legend-item"]` — A legend button: pressed while its series is shown.; `[data-part="swatch"]` — A legend button's colour.; `[data-part="canvas"]` — The box the chart is drawn in.
+**Parts:** `[data-part="title"]` — The title, above the legend and the plot, from `title` (a gauge's is drawn in it).; `[data-part="body"]` — The legend and the plot, in a row or a column by `legend-position`.; `[data-part="legend"]` — The legend, a group of buttons, while there is more than one series or slice.; `[data-part="legend-item"]` — A legend button: pressed while its series is shown.; `[data-part="swatch"]` — A legend button's colour.; `[data-part="canvas"]` — The box the chart is drawn in.
 
 
 #### Examples
@@ -255,5 +255,19 @@ are checked against the manifest above._
     </div>
   </div>
 </div>
+```
+
+**Series Colours** — Series take the chart palette, `--pdx-chart-1` … `--pdx-chart-8`: colours that mean nothing but "another series", 3:1 or more on the card in both schemes and apart for the common colour-vision deficiencies. A series that does mean something asks for a semantic colour by name.
+
+```html
+<!-- Series in the palette, one after the other -->
+<pdx-chart type="bar" :data="data" :y-field="'north,south,east,west'" />
+
+<!-- A series that means something takes a semantic colour by name -->
+<pdx-chart type="bar" :data="jobs" :stacked="true"
+  :series-config='[
+    { "field": "done", "name": "Done", "color": "success" },
+    { "field": "failed", "name": "Failed", "color": "danger" }
+  ]' />
 ```
 

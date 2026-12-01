@@ -71,11 +71,23 @@ are checked against the manifest above._
 </div>
 ```
 
-**Full Width** _(from the live demo)_
+**Vertical**
 
 ```html
-<div class="demo-row">
-  <pdx-segmented label="Layout" :value="layout" options='[{"label":"Grid","value":"grid"},{"label":"List","value":"list"},{"label":"Table","value":"table"}]' full @value-change="onLayout"></pdx-segmented>
+<pdx-segmented orientation="vertical" :value="density"
+  options='["Compact","Normal","Comfortable"]'></pdx-segmented>
+```
+
+**Full Width** — In a flex row, as in a toolbar or a card header, and in a block. _(from the live demo)_
+
+```html
+<div class="demo-stack">
+  <div class="demo-row">
+    <pdx-segmented label="Layout" :value="layout" options='[{"label":"Grid","value":"grid"},{"label":"List","value":"list"},{"label":"Table","value":"table"}]' full @value-change="onLayout"></pdx-segmented>
+  </div>
+  <div>
+    <pdx-segmented label="Layout, in a block" :value="layout" options='[{"label":"Grid","value":"grid"},{"label":"List","value":"list"},{"label":"Table","value":"table"}]' full @value-change="onLayout"></pdx-segmented>
+  </div>
 </div>
 ```
 

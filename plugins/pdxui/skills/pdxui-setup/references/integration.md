@@ -20,11 +20,22 @@ imports `@pdxui/core`, `@pdxui/ui` and `@pdxui/router` by name, so a project of 
 those, as `pdx new project` does — a strict installer such as pnpm does not resolve them through
 `@pdxui/framework`.
 
-What a Level 2 import costs depends on the entry. `@pdxui/framework` registers every component when
-it is imported, so code that takes one `signal` from it ships the whole library — about 340 KB gzip in
-a production build, against about 4 KB from `@pdxui/framework/core`. Code that needs the API imports
-`@pdxui/framework/core` (or `/router`); the root is for a page that wants every `<pdx-*>` registered.
+`@pdxui/framework` exports the API and registers no `<pdx-*>` component: code that takes one `signal`
+from it ships about 13 KB gzip in a production build, the router's root with its outlet and link
+included, against about 2 KB from `@pdxui/framework/core`. Built with the `pdx()` plugin, an app
+needs nothing more: the compiler imports each component its templates use. Built **without** the
+plugin, the entry registers every component with one import:
+
+```ts
+import '@pdxui/framework/ui'; // every <pdx-*> registered, about 330 KB gzip
+```
+
 `packages/framework/tests/entry-cost.test.ts` holds these numbers.
+
+At level 3 and 4, core's own entries cut further: `@pdxui/core/reactivity` for signals alone (one
+`signal` is 1.8 KB gzip in a production Vite build), `@pdxui/core/renderer` for the template
+helpers, `@pdxui/core/component` for `component()` and the context API. Each is a module of its own
+that shares one reactive state with the root, so code mixing them still has one signal graph.
 
 ## Level 1 — drop-in, no build (like jQuery)
 
@@ -107,7 +118,7 @@ Pick the file by what the page calls: `core/reactivity.js` for signals, effects 
 `core/i18n.js` for the locale the components speak, `core.js` for anything else. `core.js` is all of
 core's API at once, about 100 KB gzip more than a button; a sub-path costs what it holds. Every file
 shares one copy of core. `https://unpkg.com/@pdxui/design` is the flattened stylesheet, every
-component's styles and the 13 themes. Pin the version in the URL (`@pdxui/ui@1.0.0-beta.1`) for a
+component's styles and the 13 themes. Pin the version in the URL (`@pdxui/ui@1.0.0-beta.2`) for a
 page that must not change under you. The browser build carries no development diagnostics, as core's
 script does not.
 

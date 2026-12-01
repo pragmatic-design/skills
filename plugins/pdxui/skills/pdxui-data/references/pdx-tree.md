@@ -12,8 +12,11 @@ hierarchy → `pdx-tree-select`; a path is chosen through columns → `pdx-casca
 - Ids come out as strings: `pdx-select` and `pdx-check` carry `String(node[idField])`, so `7` arrives as `"7"`.
 - `pdx-check` lists the leaves and the fully-checked branches; a mixed parent is not in it.
 - No prop holds the selection or the checks: you learn them from the events.
-- It is not virtualized, and every expand or collapse rebuilds the visible rows; a select or a check
+- It is not virtualized. An expand or a collapse inserts or removes that branch's rows in place; a select or a check
   only marks again the rows on screen.
+- A branch's arrow is the theme's disclosure arrow: size and stroke it with `--pdx-disclosure-size` and
+  `--pdx-disclosure-stroke`, shape it with `--pdx-disclosure-shape`. `--pdx-tree-twisty-size` and
+  `--pdx-tree-twisty-stroke` still apply to the tree alone, for one release, as their aliases.
 
 **Composes with** — its `node` snippet, `@snippet node(node, level, expanded) { … }`, for a custom
 row. It shares the
@@ -32,7 +35,7 @@ row. It shares the
 | `label` | `label` | string | `''` | Accessible name for the tree. |
 | `disabled` | `disabled` | boolean | `false` | Disables interaction and dims the control. |
 
-**Events:** `pdx-check` → `detail: { checked }` — `{ checked: string[] }` — the ids fully checked (a mixed parent is not one).; `pdx-expand` → `detail: { id, expanded }` — `{ id, expanded }` — one branch opened or closed.; `pdx-load-error` → `detail: { id, error }` — `{ id, error }` — `loadChildren` rejected; the branch stays askable.; `pdx-select` → `detail: { selected }` — `{ selected: string[] }` — the ids selected, after the change.
+**Events:** `pdx-check` → `detail: { checked: string[] }` — `{ checked: string[] }` — the ids fully checked (a mixed parent is not one).; `pdx-expand` → `detail: { id: string; expanded: boolean }` — `{ id, expanded }` — one branch opened or closed.; `pdx-load-error` → `detail: { id: string; error: unknown }` — `{ id, error }` — `loadChildren` rejected; the branch stays askable.; `pdx-select` → `detail: { selected: string[] }` — `{ selected: string[] }` — the ids selected, after the change.
 
 **Renders:** roles `group` · `tree` · `treeitem`
 
@@ -42,7 +45,7 @@ row. It shares the
 
 **Parts:** `[data-part="root"]` — The `role="tree"`: one click and one keydown listener serve every row.; `[data-part="item"]` — A row, `role="treeitem"`, with its `aria-level`, `aria-posinset` and `aria-setsize` (A3).; `[data-part="group"]` — The `role="group"` of an open branch's children.; `[data-part="twisty"]` — A branch's open/closed marker.; `[data-part="check"]` — A row's checkbox, with `checkable`.; `[data-part="label"]` — A row's label.
 
-**Tokens:** `--pdx-tree-level`. Set one at `:root`, on a subtree, or on the element itself.
+**Tokens:** `--pdx-tree-level`; `--pdx-tree-twisty-size`; `--pdx-tree-twisty-stroke`. Set one at `:root`, on a subtree, or on the element itself.
 
 **Shapes:** `TreeNode { isBranch?: boolean }`
 
@@ -82,7 +85,7 @@ are checked against the manifest above._
 </div>
 ```
 
-**Children fetched when asked for** — `loadChildren` is called the first time a branch opens, and the branch shows `⋯` while it waits. The second server here fails on purpose: the branch stays askable, and `pdx-load-error` fires rather than the tree emptying itself.
+**Children fetched when asked for** — `loadChildren` is called the first time a branch opens, and the branch's arrow turns into a spinning ring while it waits. The second server here fails on purpose: the branch stays askable, and `pdx-load-error` fires rather than the tree emptying itself.
 
 ```js
 const fetchChildren = (node) => api.get('/servers/' + node.id + '/disks');
@@ -104,6 +107,25 @@ const fetchChildren = (node) => api.get('/servers/' + node.id + '/disks');
 ```html
 <div class="demo-stack">
   <pdx-tree label="Read-only tree" disabled default-expand-all :nodes="docs"></pdx-tree>
+</div>
+```
+
+**The arrow** — The disclosure arrow is the theme's: a chevron in most, the triangle of Apple's outline views in Cupertino. It is the same arrow in `pdx-tree-select`, a nav-menu group, a collapsible fieldset and a grid's group rows. Set `--pdx-disclosure-shape` to `chevron`, `triangle` or `plus` on any ancestor, with `--pdx-disclosure-size`, `-stroke`, `-rotation` and `-color`. _(from the live demo)_
+
+```html
+<div class="demo-row">
+  <div class="shape" pdx-disclosure-shape="chevron" style="--pdx-disclosure-shape: chevron">
+    <span class="pdx-txt-small pdx-ink-muted">chevron</span>
+    <pdx-tree label="Chevron arrows" :nodes="docs"></pdx-tree>
+  </div>
+  <div class="shape" pdx-disclosure-shape="triangle" style="--pdx-disclosure-shape: triangle">
+    <span class="pdx-txt-small pdx-ink-muted">triangle</span>
+    <pdx-tree label="Triangle arrows" :nodes="docs"></pdx-tree>
+  </div>
+  <div class="shape" pdx-disclosure-shape="plus" style="--pdx-disclosure-shape: plus">
+    <span class="pdx-txt-small pdx-ink-muted">plus</span>
+    <pdx-tree label="Plus arrows" :nodes="docs"></pdx-tree>
+  </div>
 </div>
 ```
 

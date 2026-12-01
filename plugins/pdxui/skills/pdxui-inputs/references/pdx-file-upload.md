@@ -25,7 +25,7 @@ Drag-and-drop or browse to upload.
 | `uploadAll()` | Start uploading every file still pending; those uploading, done or failed are left alone. |
 | `clear()` | Clears the value. |
 
-**Events:** `pdx-error` → `detail: { file, error }` — Fired when an error occurs.; `pdx-progress` → `detail: { file, percent }` — Fired on `pdx-progress`.; `pdx-remove` → `detail: { file, index }` — Fired when an item is removed.; `pdx-select` → `detail: { files }` — Fired when an item is selected.; `pdx-success` → `detail: { file, response }` — Fired on `pdx-success`.; `pdx-upload` → `detail: { file }` — Fired on `pdx-upload`.; `value-change` → `detail: { value: File[] }` — Fired when the component writes `value`. Does not bubble.
+**Events:** `pdx-error` → `detail: { file: File; error: string }` — Fired when an error occurs.; `pdx-progress` → `detail: { file: File; percent: number }` — Fired on `pdx-progress`.; `pdx-remove` → `detail: { file: File; index: number }` — Fired when an item is removed.; `pdx-select` → `detail: { files: File[] }` — Fired when an item is selected.; `pdx-success` → `detail: { file: File; response: unknown }` — Fired on `pdx-success`.; `pdx-upload` → `detail: { file: File }` — Fired on `pdx-upload`.; `value-change` → `detail: { value: File[] }` — Fired when the component writes `value`. Does not bubble.
 
 **Renders:** roles `button` · `list` · `listitem` · `progressbar` · `status`
 
@@ -57,6 +57,17 @@ function onSelect(e) {
   const names = e.detail.files.map(f => f.name);
   selectedFiles = names.join(', ') || 'None';
 }
+```
+
+**After a drop** — What the field shows once files are in it: images with their thumbnail, any other file with its type, each with its size and a remove button; and a file the checks refuse, said under the zone and not added. The page puts four files in it as a drop would (`addFiles()`), one over the 1 MB limit. Uploading draws a progress bar on each file while it sends to `action`; this static site has no server to send to.
+
+```html
+<pdx-file-upload multiple max-size="1048576" action="/api/upload"></pdx-file-upload>
+```
+
+```js
+// The same checks as a drop: a refused file is said, not added
+uploadEl.addFiles([mountainsSvg, sunsetSvg, invoicePdf, bigVideo]);
 ```
 
 **Image Only** — Accept only images with `accept="image/*"`. Multiple files allowed. Image thumbnails are generated automatically from file previews.
