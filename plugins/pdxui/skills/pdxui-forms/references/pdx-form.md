@@ -38,7 +38,7 @@ is one `<pdx-form name>` each under `createFormCoordinator()` (recipes: *A long 
 
 **Events:** `pdx-submit` → `detail: { values: Record<string, unknown>; saved?: boolean }` — A submit passed validation: the values, and `saved` when a `source` stored them.; `pdx-submit-error` → `detail: { error: unknown }` — The `source` refused the save.
 
-**States:** `:state(dirty)` — A value differs from the one the form started from (or was last reset to).; `:state(valid)` — The form's `valid()`: no field has an error among the validations run so far.; `:state(invalid)` — Its last submit was refused, and an error is still there.; `:state(submitting)` — A submit is running (`form.handleSubmit`).
+**States:** `:state(dirty)` — A value differs from the one the form started from (or was last reset to).; `:state(valid)` — The form's `valid()`: its rules pass on the current values, whether or not a field has shown a message.; `:state(invalid)` — Its last submit was refused, and an error is still there.; `:state(submitting)` — A submit is running (`form.handleSubmit`).
 
 **Parts:** `[data-part="root"]` — The native `<form>`.
 
@@ -221,7 +221,7 @@ const orderSchema = {
     // Custom validator: must start with ORD-
     { name: 'orderNumber', type: 'text', label: 'Order #', required: true, size: 4, section: 'order',
       validators: [{ type: 'custom', validate: v => !String(v).startsWith('ORD-') ? 'Must start with ORD-' : undefined }] },
-    { name: 'date', type: 'text', label: 'Date', size: 4, section: 'order', default: '2026-04-07' },
+    { name: 'date', type: 'date', label: 'Date', size: 4, section: 'order', default: '2026-04-07' },
     { name: 'status', type: 'select', label: 'Status', size: 4, section: 'order',
       options: ['Draft', 'Confirmed', 'Shipped', 'Delivered'] },
     // Nested object → type: 'group'

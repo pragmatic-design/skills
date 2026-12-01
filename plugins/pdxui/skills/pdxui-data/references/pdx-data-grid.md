@@ -13,6 +13,7 @@ type lives in core rather than next to the component, so it is written out here:
   header?: string;            // default: the field, humanised
   width?: number; minWidth?: number; maxWidth?: number; flex?: number;
   type?: ColumnType;          // infers filter, sort, format and editor defaults
+  currency?: string;          // ISO 4217, for a 'currency' column; none = a plain number, two decimals
   sortable?: boolean; filterable?: boolean; resizable?: boolean; reorderable?: boolean;
   editable?: boolean | ((row) => boolean);
   align?: 'left' | 'center' | 'right';
@@ -34,7 +35,7 @@ build the DOM with `textContent`, never `innerHTML`:
 | `link({ href, text?, target? })` | an anchor; `href(value, row)`, sanitised so a `javascript:` value never runs |
 | `currency({ currency?, locale? })` | the amount via `Intl.NumberFormat` |
 | `dateCell({ options?, locale? })` | the date via `Intl.DateTimeFormat` |
-| `booleanIcon({ trueLabel?, falseLabel? })` | ✓ / ✗, or your two labels |
+| `booleanIcon({ trueLabel?, falseLabel? })` | a check or cross glyph, with the locale's yes / no for assistive tech, or your two labels |
 | `actions([{ label?, icon?, tone?, onClick(row) }])` | buttons; a click does not reach `pdx-row-click` |
 | `rowMenu({ items, label?, icon? })` | ONE trigger that opens the row's menu — what `actions()` is past two entries |
 
@@ -112,7 +113,7 @@ nothing on a narrow viewport.
 | `showToolbar` | `showtoolbar` | boolean | `false` | Shows the toolbar (search, column chooser, export). |
 | `search` | `search` | boolean | `false` | A search field at the toolbar's right: the term is looked for in the columns marked `searchable`. |
 | `showGroupBar` | `showgroupbar` | boolean | `false` | Shows the drag-to-group bar. |
-| `paginationPosition` | `paginationposition` | string | `'bottom'` | Where the pager sits: 'top', 'bottom' or 'both'. |
+| `paginationPosition` | `paginationposition` | string | `''` | Where the pager goes: top, bottom or both. Unset, it is at the bottom of a paged grid and absent from an unpaged one — a grid given plain `data` draws every row and keeps only its row count (#1523); set, the pager shows even then, as one page. |
 | `pageSizes` | — | unknown[] | `[]` | The rows-per-page choices the footer's pager offers; empty, it offers none. |
 | `expandable` | `expandable` | boolean | `false` | Allows rows to expand into a detail panel. |
 | `rowReorder` | `rowreorder` | boolean | `false` |  |
@@ -149,7 +150,7 @@ nothing on a narrow viewport.
 | `commitBatch()` | Send every change a batch edit is holding, then sync the source. |
 | `revertBatch()` | Throw away every change a batch edit is holding. |
 
-**Events:** `pdx-batch-commit` → `detail: { count }` — Fired on `pdx-batch-commit`.; `pdx-batch-revert` → `detail: {}` — Fired on `pdx-batch-revert`.; `pdx-cell-edit-cancel` → `detail: { rowId, field }` — Fired on `pdx-cell-edit-cancel`.; `pdx-cell-edit-end` → `detail: { rowId, field, oldValue, newValue }` — Fired on `pdx-cell-edit-end`.; `pdx-cell-edit-start` → `detail: { rowId, field, value }` — Fired on `pdx-cell-edit-start`.; `pdx-grid-export` → `detail: { rows, columns, format }` — Fired on `pdx-grid-export`.; `pdx-ready` — Fired on `pdx-ready`.; `pdx-row-click` → `detail: { row, index, id }` — Fired when the row is clicked.; `pdx-row-collapse` → `detail: { id }` — Fired on `pdx-row-collapse`.; `pdx-row-delete` → `detail: { rowId, row }` — Fired on `pdx-row-delete`.; `pdx-row-edit-cancel` → `detail: { rowId }` — Fired on `pdx-row-edit-cancel`.; `pdx-row-edit-end` → `detail: { rowId, values }` — Fired on `pdx-row-edit-end`.; `pdx-row-edit-start` → `detail: { rowId, row }` — Fired on `pdx-row-edit-start`.; `pdx-row-expand` → `detail: { id }` — Fired on `pdx-row-expand`.; `pdx-row-reorder` → `detail: { from, to, fromId, toId }` — Fired on `pdx-row-reorder`.; `pdx-selection-change` → `detail: { selected, count }` — Fired when the selection changes.
+**Events:** `pdx-batch-commit` → `detail: { count: number }` — Fired on `pdx-batch-commit`.; `pdx-batch-revert` → `detail: Record<string, never>` — Fired on `pdx-batch-revert`.; `pdx-cell-edit-cancel` → `detail: { rowId: unknown; field: string }` — Fired on `pdx-cell-edit-cancel`.; `pdx-cell-edit-end` → `detail: { rowId: unknown; field: string; oldValue: unknown; newValue: unknown }` — Fired on `pdx-cell-edit-end`.; `pdx-cell-edit-start` → `detail: { rowId: unknown; field: string; value: unknown }` — Fired on `pdx-cell-edit-start`.; `pdx-column-reorder` → `detail: { field: string; columnOrder: string[] }` — Fired on `pdx-column-reorder`.; `pdx-column-resize` → `detail: { field: string; width: number; columnWidths: Record<string, number> }` — Fired on `pdx-column-resize`.; `pdx-column-visibility-change` → `detail: { field: string; visible: boolean; columnVisibility: Record<string, boolean> }` — Fired when the column visibility changes.; `pdx-grid-export` → `detail: { rows: number; columns: number; format: string }` — Fired on `pdx-grid-export`.; `pdx-ready` — Fired on `pdx-ready`.; `pdx-row-click` → `detail: { row: T; index: number; id: unknown }` — Fired when the row is clicked.; `pdx-row-collapse` → `detail: { id: unknown }` — Fired on `pdx-row-collapse`.; `pdx-row-delete` → `detail: { rowId: unknown; row: T }` — Fired on `pdx-row-delete`.; `pdx-row-edit-cancel` → `detail: { rowId: unknown }` — Fired on `pdx-row-edit-cancel`.; `pdx-row-edit-end` → `detail: { rowId: unknown; values: Record<string, unknown> }` — Fired on `pdx-row-edit-end`.; `pdx-row-edit-start` → `detail: { rowId: unknown; row: T }` — Fired on `pdx-row-edit-start`.; `pdx-row-expand` → `detail: { id: unknown }` — Fired on `pdx-row-expand`.; `pdx-row-reorder` → `detail: { from: number; to: number; fromId: unknown; toId: unknown }` — Fired on `pdx-row-reorder`.; `pdx-selection-change` → `detail: { selected: unknown[]; count: number }` — Fired when the selection changes.
 
 **Renders:** roles `columnheader` · `grid` · `gridcell` · `menu` · `menuitem` · `menuitemradio` · `row` · `rowgroup` · `status` · `toolbar`
 
@@ -159,7 +160,7 @@ nothing on a narrow viewport.
 
 **Parts:** `[data-part="toolbar"]` — The toolbar, with `show-toolbar`.; `[data-part="group-bar"]` — The group bar, with `show-group-bar`.; `[data-part="grid"]` — The scroll area that is the `role="grid"`: header, filter row, body, summary.; `[data-part="header"]` — The header row group.; `[data-part="column-header"]` — A column's header cell.; `[data-part="filter-row"]` — The inline filter row, with `filter-mode="row"`.; `[data-part="body"]` — The rows' group.; `[data-part="row"]` — A data row.; `[data-part="cell"]` — A data cell.; `[data-part="summary"]` — The summary row, when a column declares an aggregate.; `[data-part="footer"]` — The footer and its pager; above the grid too with `pagination-position`.; `[data-part="empty"]` — The empty status, while the source has settled with no row.; `[data-part="loading"]` — The loading overlay, while the source is pending.
 
-**Shapes:** `GridContext { grid: { sort: Function; resize: Function; reorder: Function; toggleColumn: Function; saveState: Function; loadState: Function; source: any; sortState: any; rows: any; columns: any; total: any; page: any; totalPages: any; isLoading: any } | null; customCell: (row: Record<string, unknown>, col: AnyColumn, value: unknown, index: number) => Node | null; customHeader: (col: AnyColumn) => Node | null; customDetail: (row: Record<string, unknown>, index: number, id: unknown) => Node | null; customEditCell: (row: Record<string, unknown>, col: AnyColumn, value: unknown) => Node | null; customFilter: (col: AnyColumn) => Node | null; customFilterPopover: (col: AnyColumn) => ((apply: () => void, clear: () => void) => Node | null) | null; customToolbar: (side: 'start' | 'end') => Node | null; customEmpty: () => Node | null; getSelectionMode: () => string; getRowClass: (row: Record<string, unknown>, index: number) => string; getIdField: () => string; selectedIds: Set<unknown>; getHeaderEl?: () => HTMLElement | null; getBodyEl?: () => HTMLElement | null; emit: (name: string, detail: unknown) => void; hasFilterRow: () => boolean; hasToolbar: () => boolean; hasSearch: () => boolean; pageSizes: () => number[]; filterMode: () => string; forceUpdate: () => void; popoverFilters: Record<string, { op1: string; val1: string; logic: 'and' | 'or'; op2: string; val2: string }>; inlineFilterValues: Record<string, unknown>; inlineFilterOps: Record<string, string>; isExpandable: () => boolean; isRowReorder: () => boolean; expandedRows: Set<unknown>; collapsedGroups: Set<string>; editMode: () => string; editingCell: EditCellState | null; editingRowId: unknown | null; editForm: Form<Record<string, unknown>> | null; batchChanges: Map<unknown, Record<string, unknown>>; getLabel?: () => string; nav: { key: string; index: number; col: number; pending?: boolean } | null; navFocused: boolean; afterRender?: () => void }` · `VirtualScrollState { update: () => void; dispose: () => void }`
+**Shapes:** `GridContext { grid: { sort: Function; resize: Function; resetWidth: (field: string) => void; fitMinWidth: (field: string, width: number) => void; reorder: Function; toggleColumn: Function; saveState: Function; loadState: Function; source: any; sortState: any; rows: any; columns: any; total: any; page: any; totalPages: any; isLoading: any } | null; customCell: (row: Record<string, unknown>, col: AnyColumn, value: unknown, index: number) => Node | null; customHeader: (col: AnyColumn) => Node | null; customDetail: (row: Record<string, unknown>, index: number, id: unknown) => Node | null; customEditCell: (row: Record<string, unknown>, col: AnyColumn, value: unknown) => Node | null; customFilter: (col: AnyColumn) => Node | null; customFilterPopover: (col: AnyColumn) => ((apply: () => void, clear: () => void) => Node | null) | null; customToolbar: (side: 'start' | 'end') => Node | null; customEmpty: () => Node | null; getSelectionMode: () => string; getRowClass: (row: Record<string, unknown>, index: number) => string; getIdField: () => string; selectedIds: Set<unknown>; getHeaderEl?: () => HTMLElement | null; getBodyEl?: () => HTMLElement | null; emit: <K extends keyof GridEmits>(name: K, detail: GridEmits[K]) => void; hasFilterRow: () => boolean; hasToolbar: () => boolean; hasSearch: () => boolean; pageSizes: () => number[]; pagerForced: () => boolean; filterMode: () => string; forceUpdate: () => void; popoverFilters: Record<string, { op1: string; val1: string; logic: 'and' | 'or'; op2: string; val2: string }>; inlineFilterValues: Record<string, unknown>; inlineFilterOps: Record<string, string>; isExpandable: () => boolean; isRowReorder: () => boolean; expandedRows: Set<unknown>; collapsedGroups: Set<string>; editMode: () => string; editingCell: EditCellState | null; editingRowId: unknown | null; editForm: Form<Record<string, unknown>> | null; batchChanges: Map<unknown, Record<string, unknown>>; getLabel?: () => string; nav: { key: string; index: number; col: number; pending?: boolean } | null; navFocused: boolean; afterRender?: () => void }` · `VirtualScrollState { update: () => void; dispose: () => void }`
 
 
 #### Examples
@@ -180,12 +181,12 @@ are checked against the manifest above._
 const columns = [
   { field: 'name', header: 'Name', editable: true },
   { field: 'email', header: 'Email', type: 'email', editable: true },
-  { field: 'salary', header: 'Salary', type: 'currency', editable: true },
+  { field: 'salary', header: 'Salary', type: 'currency', currency: 'EUR', editable: true },
   { field: 'isActive', header: 'Active', type: 'boolean', editable: true },
 ];
 ```
 
-**Row Edit** — Click Edit in the command column. The entire row becomes editable with Save/Cancel buttons. Validation runs on Save.
+**Row Edit** — Click the pencil, Edit, in the command column. The entire row becomes editable with Save/Cancel buttons. Validation runs on Save.
 
 ```html
 <pdx-data-grid :source="ds" :columns="columns"
@@ -198,12 +199,12 @@ const columns = [
   { field: 'name', header: 'Name', editable: true,
     validators: [{ type: 'required' }] },
   { field: 'role', header: 'Role', editable: true },
-  { field: 'salary', header: 'Salary', type: 'currency', editable: true },
+  { field: 'salary', header: 'Salary', type: 'currency', currency: 'EUR', editable: true },
   { field: '_actions', header: '', width: 140, command: true },
 ];
 ```
 
-**Dialog Edit** — Click Edit to open a form dialog auto-generated from editable columns. Full form validation, Save/Cancel buttons.
+**Dialog Edit** — Click the pencil, Edit, to open a form dialog auto-generated from editable columns. Full form validation, Save/Cancel buttons.
 
 ```html
 <pdx-data-grid :source="ds" :columns="columns"
@@ -295,7 +296,7 @@ function loadCategories(query) {
 **Custom Operators** — `filterOperators` on a column limits available operators. Default: text = contains/eq/neq/startswith/endswith, number = eq/neq/gt/gte/lt/lte.
 
 ```js
-{ field: 'price', header: 'Price', type: 'currency',
+{ field: 'price', header: 'Price', type: 'currency', currency: 'EUR',
   filterOperators: ['gt', 'lt', 'eq'] }
 
 // Available operators:
@@ -415,7 +416,7 @@ function loadCategories(query) {
 </pdx-data-grid>
 ```
 
-**Pagination Position** — `pagination-position`: `'bottom'` (default), `'top'`, or `'both'`.
+**Pagination Position** — `pagination-position`: `'bottom'`, `'top'`, or `'both'`. Unset, the pager is at the bottom of a paged grid and absent from an unpaged one; set, it shows even then.
 
 ```html
 <pdx-data-grid :source="ds" :columns="columns"
@@ -431,7 +432,7 @@ const columns = [
   { field: 'name', header: 'Name', width: 180, frozen: 'left' },
   { field: 'email', header: 'Email', width: 220 },
   { field: 'role', header: 'Role', width: 150 },
-  { field: 'salary', header: 'Salary', type: 'currency', width: 130 },
+  { field: 'salary', header: 'Salary', type: 'currency', currency: 'EUR', width: 130 },
   { field: 'actions', header: '', width: 80, frozen: 'right', command: true },
 ];
 ```
@@ -517,7 +518,7 @@ const columns = [
   { field: 'name', header: 'Name', width: 180 },
   { field: 'email', header: 'Email', type: 'email', width: 220 },
   { field: 'role', header: 'Role', width: 120 },
-  { field: 'salary', header: 'Salary', type: 'currency', width: 120 },
+  { field: 'salary', header: 'Salary', type: 'currency', currency: 'EUR', width: 120 },
   { field: 'isActive', header: 'Active', type: 'boolean', width: 80 },
   { field: 'joinedAt', header: 'Joined', type: 'date', width: 120 },
 ];

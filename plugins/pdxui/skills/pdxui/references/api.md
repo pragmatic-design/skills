@@ -16,7 +16,7 @@ to make visible.
 
 ## @pdxui/core
 
-498 value exports.
+507 value exports.
 
 ### `__adoptStyles`
 
@@ -92,6 +92,23 @@ function __pdx_hmr_swap(tag: string): void
 
 HMR: swap prototypes of all live instances to the latest class version.
 Then re-render each instance by clearing DOM and calling body() again.
+
+### `__pdx_store_hot`
+
+```ts
+import { __pdx_store_hot } from '@pdxui/core';
+
+function __pdx_store_hot(id: string, hot: HotContext | undefined): void
+```
+
+HMR of a `@store` module (#1468), called by the module before it creates its store: the plugin puts
+`__pdx_store_hot('name', import.meta.hot)` there in dev, and nothing in a build.
+
+The module's first run marks its hot data. On a later run — the file edited, the module executed
+again — the store its previous version created is disposed (its onDestroy, its effects stopped), and
+its signals' values are kept for the store `createGlobalStore` now creates from the new factory: as
+a component's HMR keeps its signals' values. Without this, the call found the name in the registry
+and returned the old instance, and the edit did nothing until a full reload. Internal.
 
 ### `__staticHTML`
 
@@ -402,6 +419,10 @@ name.
 The prototype walk runs only while the element has no own property of that name, which after the
 component's setup it always has. The inline build calls this too, for a component's props.
 
+A null for a name the platform defines and the component does not — `tabIndex`, `hidden`, `title`
+— is the plain element's "no value", `clearBoundProperty` (#1263): `el.tabIndex = null` coerces to 0,
+a tab stop. A prop the component declares is its own property, and takes the null by its own rule.
+
 ### `attach`
 
 ```ts
@@ -566,22 +587,37 @@ promise of an async handler, which is batched up to its first `await`.
 ```ts
 import { bindAttribute } from '@pdxui/core';
 
-function bindAttribute(el: Element, attr: string, value: () => unknown): void
+function bindAttribute(el: Element, attr: string, value: unknown, mode?: 1 | BindGroup): void
 ```
 
 `:attr` that is an attribute — `aria-*`, `data-*`, a hyphenated name, `role` on SVG.
+With `once`, `value` is the value itself, written once with no effect (#1270); with a group, the
+binding is added to it (#1275).
 
 ### `bindAttributeOrProperty`
 
 ```ts
 import { bindAttributeOrProperty } from '@pdxui/core';
 
-function bindAttributeOrProperty(el: Element, attr: string, prop: string, value: () => unknown): void
+function bindAttributeOrProperty(el: Element, attr: string, prop: string, value: unknown, mode?: 1 | BindGroup): void
 ```
 
 `:attr` on an element that may or may not have the property: asked at each write, as core's
 `bindProperty` asks (`prop in el`). A name the element does not have — `:itemprop`, `:for` on a
-<div> — is its attribute; assigning it would set an expando nothing reads.
+<div> — is its attribute; assigning it would set an expando nothing reads. With `once`, `value` is the
+value itself, written once with no effect (#1270); with a group, the binding is added to it (#1275).
+
+### `bindComponentProp`
+
+```ts
+import { bindComponentProp } from '@pdxui/core';
+
+function bindComponentProp(el: Element, prop: string, value: () => unknown, group?: BindGroup): void
+```
+
+`:prop` on a component (#1346): its value assigned through `assignBoundProperty`, which works before
+the component is upgraded. Written out, each one was its own effect. A URL prop is `bindUrl`'s. With
+a group, the binding is added to it (#1275).
 
 ### `bindGesture`
 
@@ -595,6 +631,23 @@ Wire a gesture directive the compiler emits — `@__swipe` with `[direction, han
 and `@__pinch` with a handler — to the pointer gesture it names. `name` is the attribute without
 its `@`. False for any other name, which is an ordinary event. Both render paths call it: the
 template path's `bindAttribute` before its generic event branch, the inline path directly (#99).
+
+### `bindGroup`
+
+```ts
+import { bindGroup } from '@pdxui/core';
+
+function bindGroup(g: BindGroup, held?: readonly unknown[]): void
+```
+
+Run the bindings of `g` in one effect: each getter read, and its write made when the value differs
+from the one it wrote last. A signal one binding reads re-runs them all; the others read their value
+again and write nothing. The writes are those of each binding alone, in the order they were added.
+
+`held`, one per binding in the order they were added: the value the static markup already holds for
+it, which the compiler wrote there — the value with the props at their defaults (#1275). The first
+run then writes only a binding whose value differs from it. Undefined, or a hole, is not known: that
+binding is written at the first run.
 
 ### `bindHost`
 
@@ -630,10 +683,12 @@ it reads does not subscribe the render it sits in.
 ```ts
 import { bindNativeProperty } from '@pdxui/core';
 
-function bindNativeProperty(el: Element, attr: string, prop: string, value: () => unknown): void
+function bindNativeProperty(el: Element, attr: string, prop: string, value: unknown, mode?: 1 | BindGroup): void
 ```
 
 `:attr` that the element certainly has as a property (`disabled` on an <input>), bound as `attr`.
+With `once`, `value` is the value itself, written once with no effect (#1270); with a group, the
+binding is added to it (#1275).
 
 ### `bindParts`
 
@@ -671,12 +726,29 @@ branch of an `@if`/`@else` does. A value that is not a signal is ignored. Both r
 ```ts
 import { bindStyleText } from '@pdxui/core';
 
-function bindStyleText(el: Element, value: () => unknown): void
+function bindStyleText(el: Element, value: unknown, mode?: 1 | BindGroup): void
 ```
 
 `:style="expr"` on a plain element, HTML or SVG (#1240): the string is written to `style.cssText`,
 null or undefined as `''`. Assigning `el.style` relies on the browser forwarding it to `cssText`
 ([PutForwards=cssText]), and throws where `style` is a bare getter — happy-dom, for SVG.
+With `once`, `value` is the value itself, written once with no effect (#1270); with a group, the
+binding is added to it (#1275).
+
+### `bindText`
+
+```ts
+import { bindText } from '@pdxui/core';
+
+function bindText(anchor: ChildNode, value: () => unknown, group: BindGroup): void
+```
+
+`{{ expr }}` the compiler knows is text — a string, number or boolean prop, a literal, a template
+string (#1275) — added to a block's group: its text is put in place of `anchor`, the empty marker the
+static markup holds there, and then written to that text node. As `bindInterpolation` renders a
+primitive: null, undefined and false are the empty text, which replaces the marker too. An interpolation
+that may render nodes keeps `bindInterpolation`, whose value is re-read only when what IT reads
+changes: in a group, an unrelated change would build its nodes again.
 
 ### `bindTwoWay`
 
@@ -694,6 +766,34 @@ model's event (#124) — with `.lazy`, the native `change` its inner input bubbl
 commit (#479); a prop that is not a model, one way (#125) — a `<select>` and a checkbox through
 `change`. The inline path had its own copy that listened to `input` on
 everything, and `::value` was one-way on a component in a production build (#97).
+
+### `bindUrl`
+
+```ts
+import { bindUrl } from '@pdxui/core';
+
+function bindUrl(el: Element, attr: string, prop: string | null, value: unknown, mode?: 1 | BindGroup): void
+```
+
+`:href`, `:src`, `:action`, `:formaction`, `:poster`, `:xlink:href` (#1346): the value goes through
+`sanitizeBoundUrl` first, and a refused or null value removes the attribute, so a `javascript:` URL
+never becomes a live link. Written out, each one was its own effect of about 120 bytes gzip.
+
+`prop` is the property the URL is written to: a component's prop (assigned before its upgrade, as
+`assignBoundProperty` does) or a plain element's own property (`href` on an <a>). A plain element
+that does not have it, and `null` for a name that is only an attribute (`xlink:href`, SVG), write
+the attribute. With `once`, `value` is the value itself, written once with no effect (#1270); with a
+group, the binding is added to it (#1275).
+
+### `blockAnimation`
+
+```ts
+import { blockAnimation } from '@pdxui/core';
+
+const blockAnimation: BlockAnimation
+```
+
+The animation a conditional block with transitions is given.
 
 ### `booleanIcon`
 
@@ -888,7 +988,8 @@ import { clearStores } from '@pdxui/core';
 function clearStores(): void
 ```
 
-Clear all registered stores (for testing).
+Dispose every store (for testing): each one's `onDestroy` runs and its effects stop. It emptied the
+registry and left every effect running, one more set per test (#1458).
 
 ### `clearTranslations`
 
@@ -1335,15 +1436,19 @@ Automatically generates initialValues, validators, and fieldConfig.
 ```ts
 import { createGlobalStore } from '@pdxui/core';
 
-function createGlobalStore(id: string, setupFn: () => T, options?: GlobalStoreOptions): T
+function createGlobalStore(id: string, setupFn: (store: StoreLifecycle) => T, options?: GlobalStoreOptions): T
 ```
 
 Create or retrieve a singleton global store.
 The setup function runs only once per store ID.
 If persist is set, the store's signals are synced to storage.
 
+The factory runs in a scope of the store's own, outside the caller's (#1458): an effect it
+creates — an `$effect`, a `$watch`, the persistence write — lives as long as the store, not as long
+as the first component that asked for it, and is disposed with the store.
+
 @param id - Unique store identifier (compiler uses the @store name)
-@param setupFn - Factory function that returns the store's public API
+@param setupFn - Factory function that returns the store's public API, given its lifecycle
 @param options - Optional persistence config
 @returns The store instance (same reference for same ID)
 
@@ -1608,8 +1713,8 @@ function currency(opts?: { currency?: string; locale?: string }): CellCurrencySp
 
 Render the cell as a formatted amount, via `Intl.NumberFormat`.
 
-Defaults to the document's locale and the currency you pass; omitting `currency` formats the
-number without a symbol, which is what you want for a column whose unit is in the header.
+In the app's locale (then the page's `lang`, then the browser's) and the currency you pass, else
+the column's `currency`; with neither, the number without a symbol and a dev warning (#1524).
 
 ### `currentScheme`
 
@@ -1724,6 +1829,17 @@ function deferCode(load: () => Promise<unknown>): DeferCode
 ```
 
 `load`, run at most once until it fails, and known to have arrived once it has.
+
+### `deferWhen`
+
+```ts
+import { deferWhen } from '@pdxui/core';
+
+function deferWhen(when: () => unknown, code: DeferCode | null, render: () => Node | DocumentFragment): DocumentFragment
+```
+
+A block that renders `render()` before its end marker the first time `when()` is truthy, once `code`
+— the block's components, or null when it has none — has arrived.
 
 ### `define`
 
@@ -1861,6 +1977,17 @@ Dispatch an error to all registered global handlers.
 If no handler suppresses it, logs to console.error.
 
 Called internally by the framework — not typically used by app code.
+
+### `disposeStore`
+
+```ts
+import { disposeStore } from '@pdxui/core';
+
+function disposeStore(id: string): boolean
+```
+
+Dispose the store `id`: its `onDestroy` callbacks run, the effects its factory created stop, and the
+next `createGlobalStore(id, …)` creates it anew. Whether there was a store to dispose.
 
 ### `distinct`
 
@@ -5492,7 +5619,7 @@ Usage:
 ```ts
 import { staticBlock } from '@pdxui/core';
 
-function staticBlock(build: (frag: DocumentFragment, doc: Document) => void): () => DocumentFragment
+function staticBlock(build: (frag: DocumentFragment, doc: Document) => void, imported = false): () => DocumentFragment
 ```
 
 The static markup of one block of a compiled template — the root, an `@if` branch, an `@for` row —
@@ -5501,8 +5628,13 @@ to the fragment it is handed, creating them with the document it is handed.
 
 The markup is built on the first call, not at import (#93), into a `<template>`'s content: that
 document has no custom-element registry and loads nothing, so no component constructor runs and no
-image is fetched while it is built. Each call returns `importNode` of it, which brings the copy into
-the page and upgrades its components, as `createElement` did.
+image is fetched while it is built.
+
+Each call clones it, and the page adopts the copy when it is inserted, as `html```'s copies are: a
+component in it is upgraded then, and a property a binding set before is taken over by a PDX
+component at its upgrade (#1296). `imported` copies with `importNode` instead, which upgrades the
+components in the copy before the bindings run, as `createElement` did: the compiler asks for it when
+the block holds an element that is not PDX's, whose definition may not take over such a property.
 
 ### `staticMarkup`
 
@@ -6578,12 +6710,25 @@ function when(condition: () => boolean, thenFn: () => Node | DocumentFragment, e
 ```
 
 Conditional rendering. Reactively shows thenFn or elseFn based on condition.
-Supports enter/exit transitions when TransitionOptions are provided.
+Supports enter/exit transitions when TransitionOptions are provided: the hand-written entry, which
+gives them `blockAnimation` itself (#1259). What the compiler emits for `@if` is `whenBlock`.
 
 Usage:
   ${when(() => isOpen(), () => html`<span>Open!</span>`)}
   ${when(() => isOpen(), () => html`<span>Yes</span>`, () => html`<span>No</span>`,
          { enter: 'fade-in', exit: 'fade-out' })}
+
+### `whenBlock`
+
+```ts
+import { whenBlock } from '@pdxui/core';
+
+function whenBlock(condition: () => boolean, thenFn: () => Node | DocumentFragment, elseFn?: (() => Node | DocumentFragment | null) | null, options?: TransitionOptions): DocumentFragment
+```
+
+Conditional rendering as the compiler emits it for `@if` (#1259): its transitions run with the
+animation its options name, `block`, which the compiler names for an `@if` that declares one. With
+none, its branches are placed and removed as they are, and this module brings in no animation code.
 
 ### `whenChain`
 
