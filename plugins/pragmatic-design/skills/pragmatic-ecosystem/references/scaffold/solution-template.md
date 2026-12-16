@@ -120,7 +120,7 @@ manifest, but no smoke publishes it Native AOT yet.
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- One exact version for every Pragmatic package: an alpha can change its API, and a float would
          take the next one on the next restore. Upgrade by changing this line. -->
-    <PragmaticVersion>1.0.0-alpha.6</PragmaticVersion>
+    <PragmaticVersion>1.0.0-alpha.7</PragmaticVersion>
   </PropertyGroup>
 
   <ItemGroup><!-- Pragmatic.Design (1.0.0-alpha) -->
@@ -389,6 +389,34 @@ await PragmaticApp.RunAsync(args, app =>
 Do not add `public partial class Program;` for `WebApplicationFactory<Program>`: since .NET 10 the Web SDK
 generates it (`PublicProgramSourceGenerator`).
 
+### A host with no users: `[AnonymousHost]`
+
+When nobody signs in (a tool on a LAN, a kiosk, a service behind a proxy that authenticates), the
+skeleton above loses everything that says who is calling:
+
+- **Host csproj:** drop `Pragmatic.Identity.AspNetCore`, and `Pragmatic.MultiTenancy.AspNetCore` unless
+  a module has a tenant entity.
+- **`HostModule.cs`:** add `[AnonymousHost]` (from `Pragmatic.Composition.Attributes`) next to the
+  `[Include<…>]` attributes. Without it the build stops on PRAG1695.
+- **`ContractAppFixture.cs`:** drop the `X-Tenant-Id` line.
+
+```csharp
+using Pragmatic.Composition.Hosting;
+using Pragmatic.Internationalization;
+using Pragmatic.Migrations.Extensions;
+
+await PragmaticApp.RunAsync(args, app =>
+{
+    app.UseI18N(i18n => i18n.LocalizeProblemDetails());
+    app.UsePragmaticMigrations();
+}).ConfigureAwait(false);
+```
+
+No `UseDevelopmentIdentity`, no `UseAuthorization`, no `UseMultiTenancy`, and none of their `using`s.
+With no endpoint requiring authorization, the host starts in every environment, so the test factory's
+`Development` is a choice here, not a requirement. `[AnonymousHost]` drops only the default: an
+endpoint that declares `[RequirePermission]` on its own still needs something that authenticates.
+
 ## Host: the API contract  (no code: the generated host publishes it)
 
 With `Pragmatic.Endpoints.OpenApi` referenced, the generated host serves the document the generator
@@ -562,7 +590,9 @@ start **fails the test**. Without it, a startup failure (a migration that does n
 connection string) puts the host into maintenance mode: it keeps running and answers every request
 with `503`, so the test fails later and for the wrong reason, on a status code instead of the
 exception that caused it. The key can only switch the behaviour off; `"false"` (any casing) is the one
-value it reads.
+value it reads. The host switches maintenance mode off by itself under `WebApplicationFactory`, so
+there the line can go; it is still needed for a factory on
+Kestrel (`UseKestrel`) or a host started as a separate process.
 
 A test then injects `PostgresFixture` (via `[Collection(IntegrationCollection.Name)]`), creates a
 `{{App}}WebFactory`, and exercises the HTTP endpoints with `factory.CreateClient()`, through the typed
@@ -654,6 +684,11 @@ public sealed class TheContractTestsRanAtAll
 The second test fails on its first run and prints what is uncovered: read the list, and paste it in.
 Reads have no generated contract, so they are the ones a hand-written test covers.
 
+Each line is `"{verb} /{route} {operation}"`: the verb in capitals, the route as `[Endpoint]` declares
+it (with an `[EndpointGroup]` prefix in front) and **with a leading slash** even when the attribute has
+none, then the class name (less a trailing `Endpoint`). `[Endpoint(HttpVerb.Get, "visits")]` on `ListVisitsQuery` is
+`"GET /visits ListVisitsQuery"`.
+
 `WebApplicationFactory` runs the host inside the test process, so it cannot prove that the data
 survives a restart: there is no process to kill. For that (the service killed and started again, the
 database container stopped and started), run the built host as its own process, as in
@@ -687,8 +722,10 @@ dotnet test {{App}}.slnx          # Testcontainers needs Docker running
 dotnet run --project src/{{App}}.Host
 ```
 
-In Development the console also carries OpenTelemetry's console exporter: each log a second time as a
-multi-line `LogRecord.Timestamp:` … block, and a block per trace and metric. The host adds that exporter
-in Development when no OTLP exporter is configured; in Production it does not. `"Telemetry": {
-"Enabled": false }` in `appsettings.Development.json` (or `--Telemetry:Enabled=false` on the command
-line) leaves the usual one-line format; `"UseOtlpExporter": true` sends them to a collector instead.
+In Development the console carries each log once, from the logging provider. `"Telemetry": {
+"ConsoleExporter": true }` adds OpenTelemetry's console exporters too (each log a second time as a
+multi-line `LogRecord.Timestamp:` … block, and a block per trace and metric); `"UseOtlpExporter": true`
+sends traces, metrics and logs to a collector instead.
+
+`GET /health` answers for the host and for each database it composes, `Database.{Name}`, without a line
+of the application's: `503` and `"Unhealthy"` against the database that does not answer.

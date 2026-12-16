@@ -21,12 +21,12 @@ For the `[HasOwner]`/`[HasAccessScopes]` attributes on entities: also see `pragm
 ## Packages
 
 ```xml
-<PackageReference Include="Pragmatic.Authorization" Version="1.0.0-alpha.6" />
-<PackageReference Include="Pragmatic.Identity" Version="1.0.0-alpha.6" />
-<PackageReference Include="Pragmatic.Identity.AspNetCore" Version="1.0.0-alpha.6" />     <!-- HTTP bridge -->
-<PackageReference Include="Pragmatic.Identity.Local.Jwt" Version="1.0.0-alpha.6" />      <!-- local JWT auth -->
-<PackageReference Include="Pragmatic.Identity.Oidc" Version="1.0.0-alpha.6" />           <!-- external IdP (OIDC) -->
-<PackageReference Include="Pragmatic.Identity.Persistence" Version="1.0.0-alpha.6" />    <!-- DB-backed users -->
+<PackageReference Include="Pragmatic.Authorization" Version="1.0.0-alpha.7" />
+<PackageReference Include="Pragmatic.Identity" Version="1.0.0-alpha.7" />
+<PackageReference Include="Pragmatic.Identity.AspNetCore" Version="1.0.0-alpha.7" />     <!-- HTTP bridge -->
+<PackageReference Include="Pragmatic.Identity.Local.Jwt" Version="1.0.0-alpha.7" />      <!-- local JWT auth -->
+<PackageReference Include="Pragmatic.Identity.Oidc" Version="1.0.0-alpha.7" />           <!-- external IdP (OIDC) -->
+<PackageReference Include="Pragmatic.Identity.Persistence" Version="1.0.0-alpha.7" />    <!-- DB-backed users -->
 ```
 
 `ICurrentUser`, `[RequirePermission]`, `[PragmaticUser]` are in `Pragmatic.Abstractions`. Always add `Pragmatic.SourceGenerator` as an analyzer.
@@ -331,8 +331,8 @@ Register with `authz.AddResourceAuthorizer<InvoiceAuthorizer>()`. The `ResourceA
 ### OwnedEntity / ScopedEntity
 
 ```csharp
-[Entity] [HasOwner]   public partial class PrivateNote;   // OwnerId auto-set, filter Priority 200
-[Entity] [HasAccessScopes]  public partial class TeamDoc;       // AccessScopes JSON, filter Priority 250
+[Entity] [HasOwner]   public partial class PrivateNote : IEntity;   // OwnerId auto-set, filter Priority 200
+[Entity] [HasAccessScopes]  public partial class TeamDoc : IEntity;       // AccessScopes JSON, filter Priority 250
 ```
 
 `[HasOwner]` binds the entity to `ICurrentUser.Id` at create time; `[HasAccessScopes]` binds it to a set of scopes. Both are written at `SaveChanges` by an interceptor (`OwnershipInterceptor`, `ScopeInterceptor`), so every write path is covered and not only the one going through a mutation: an inserted row with no scopes gets `user:{id}`, a row that already carries scopes keeps them, an update is never re-stamped, and with no current user (a job, a bus message, a seed) nothing is stamped and the row is the system's. Filters are global; bypass via permission `{boundary}.{entity-kebab}.view-all`. Combining both attributes causes a single `DataAccessFilter` to apply OR logic. User scopes are produced by `IUserScopeResolver` (default: `user:{id}`, `role:{r}`, `scope:{claim}`).

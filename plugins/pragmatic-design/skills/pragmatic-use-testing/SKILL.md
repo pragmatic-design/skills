@@ -27,18 +27,18 @@ Keep them apart: a unit suite that needs Docker stops being run.
 ```xml
 <!-- integration test project -->
 <ProjectReference Include="..\..\src\MyApp.Host\MyApp.Host.csproj" />
-<PackageReference Include="Pragmatic.Testing" Version="1.0.0-alpha.6" />
-<PackageReference Include="Pragmatic.Testing.SourceGenerator" Version="1.0.0-alpha.6" PrivateAssets="all" />
+<PackageReference Include="Pragmatic.Testing" Version="1.0.0-alpha.7" />
+<PackageReference Include="Pragmatic.Testing.SourceGenerator" Version="1.0.0-alpha.7" PrivateAssets="all" />
 <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
 <PackageReference Include="Testcontainers.PostgreSql" />
 
 <!-- unit test project: mocks and comparers are separate generators, opt in to each -->
-<PackageReference Include="Pragmatic.Testing" Version="1.0.0-alpha.6" />
-<PackageReference Include="Pragmatic.Testing.Mocking.SourceGenerator" Version="1.0.0-alpha.6" PrivateAssets="all" />
-<PackageReference Include="Pragmatic.Testing.Comparers.SourceGenerator" Version="1.0.0-alpha.6" PrivateAssets="all" />
+<PackageReference Include="Pragmatic.Testing" Version="1.0.0-alpha.7" />
+<PackageReference Include="Pragmatic.Testing.Mocking.SourceGenerator" Version="1.0.0-alpha.7" PrivateAssets="all" />
+<PackageReference Include="Pragmatic.Testing.Comparers.SourceGenerator" Version="1.0.0-alpha.7" PrivateAssets="all" />
 
 <!-- worker host test project (no HTTP): the factory below -->
-<PackageReference Include="Pragmatic.Testing.Hosting" Version="1.0.0-alpha.6" />
+<PackageReference Include="Pragmatic.Testing.Hosting" Version="1.0.0-alpha.7" />
 ```
 
 Module harnesses, only where used: `Pragmatic.Temporal.Testing` (`TestClock`),
@@ -147,6 +147,11 @@ public sealed class ContractAppFixture : IAsyncLifetime
 public sealed class ContractTestCollection : ICollectionFixture<ContractAppFixture>;
 ```
 
+⚠️ **This is xUnit v2** (`xunit` 2.9.x, the version Pragmatic's own suites run on), where `IAsyncLifetime`
+returns `Task`. On xUnit v3 (`xunit.v3`) both members return `ValueTask` and `DisposeAsync` comes from
+`IAsyncDisposable`; change the two signatures and nothing else. The generated contract tests only name
+`Xunit.Fact` and `Xunit.Collection`, which both versions have, but they are tested on v2 only.
+
 `PragmaticContractHost.Client` is any `HttpClient`, not only a `WebApplicationFactory`'s: the client of
 the built host running as its own process (the restart recipe's `ServiceProcess`) runs them too, so one
 test project can hold the restart tests and the contract tests. Its fixture is section 7 of
@@ -165,9 +170,15 @@ illegal → 409, for operations declaring `[TransitionsTo<TState>]`), and a type
 - **A read gets no CRUD contract**: nothing generated checks a query's 200 or a `Single = true`
   query's 404, and with no permission either a query is listed in `ContractCoverage.Uncovered`. Those
   are hand-written tests.
-- An operation with **no `[RequirePermission]`** gets no authorization contract: nothing refuses it.
-  Read `ContractCoverage.Operations` and pin `ContractCoverage.Uncovered` in a test of your own: the
-  generated suite reports what it wrote, never what it skipped.
+- An operation with **no `[RequirePermission]`** still refuses the anonymous caller, since every route
+  requires sign-in unless it is `[AllowAnonymous]`: it gets `{Action}_Anonymous_IsUnauthorized` (401),
+  listed as `sign-in` in `ContractCoverage`. It gets no
+  permission pair, since no signed-in caller is refused. That request reaches `PrepareRequest` with
+  `contract.Anonymous` set: a hook that adds a token or a role returns early for it, or signs it in. A
+  bearer token in the shared client's `DefaultRequestHeaders` signs it in too: set it per request.
+  An `[AllowAnonymous]` operation gets nothing. Read `ContractCoverage.Operations` and pin
+  `ContractCoverage.Uncovered` in a test of your own: the generated suite reports what it wrote, never
+  what it skipped.
 - An endpoint whose body is still `throw Behavior.Pending()` is skipped until implemented.
 - Several services: `PragmaticContractHost.UseClientFor("Intake", intakeClient)` per boundary; a
   boundary with no client is then an error, not a fallback.

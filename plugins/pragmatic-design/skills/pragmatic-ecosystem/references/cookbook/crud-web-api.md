@@ -69,19 +69,19 @@ that are not released yet.
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Pragmatic.Abstractions" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Result" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Ensure" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Validation" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Mapping" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Actions" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Endpoints" Version="1.0.0-alpha.6" />
+    <PackageReference Include="Pragmatic.Abstractions" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Result" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Ensure" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Validation" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Mapping" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Actions" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Endpoints" Version="1.0.0-alpha.7" />
     <!-- ⚠ required: [Endpoint] generates Microsoft.AspNetCore.* code INTO this assembly -->
-    <PackageReference Include="Pragmatic.Endpoints.AspNetCore" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Persistence" Version="1.0.0-alpha.6" />
+    <PackageReference Include="Pragmatic.Endpoints.AspNetCore" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Persistence" Version="1.0.0-alpha.7" />
     <!-- ⚠ required: entity infrastructure (IEntity.PersistenceId) is generated here, needs EFCore types -->
-    <PackageReference Include="Pragmatic.Persistence.EFCore" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.SourceGenerator" Version="1.0.0-alpha.6">
+    <PackageReference Include="Pragmatic.Persistence.EFCore" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.SourceGenerator" Version="1.0.0-alpha.7">
       <IncludeAssets>analyzers; build; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -193,6 +193,10 @@ answer never puts the entity on the wire, and an update or a delete that declare
 boundary member returns the entity either way. Once the read of step 7-bis
 exists at `api/orders/{id}`, the 201 also carries `Location: /api/orders/{id}`.
 
+**The `api/` segment is a convention, not a requirement.** A route is served as written, and nothing
+is added in front of it: `[Endpoint(HttpVerb.Post, "orders")]` answers at `/orders`. The examples
+here keep `api/`; whichever you choose, use it on every route of the application.
+
 ## 7. Query: `Orders/Queries/SearchOrdersQuery.cs`
 
 ```csharp
@@ -225,6 +229,10 @@ public partial class SearchOrdersQuery
 `Paged = true` generates `Page = 1` and `PageSize = 20`. Write them by hand only to change the
 defaults; declaring both the option and the properties is **PRAG0727**.
 
+A page is always read in an order: the `[Sort]` defaults the query declares, and the entity's key when
+no sort applies. A paged query with no `[Sort]` pages by the key and says so with **PRAG0746** (info);
+add a `[Sort]` with a `DefaultDirection` to page in another order.
+
 ⚠️ **When the rule already exists as a `Specification<T>`, this class is the long way round.**
 `[Query]` on the static member derives the query from it; the class form is for a read that composes
 several filters, a sort and a projection, which is what this one does.
@@ -252,9 +260,19 @@ public partial class OrderDto
 }
 ```
 
-With `Paged = true` the query endpoint returns a paged result (`items`, `totalCount`, `page`,
-`pageSize`, `totalPages`). Without it, a list query answers a bare JSON array (`[{…}, {…}]`), every
-row there is: fine for a short list, and a client written against one shape breaks on the other.
+With `Paged = true` the query endpoint returns a paged result with exactly these members: `items`,
+`totalCount`, `page`, `pageSize`, `totalPages`, `hasPreviousPage`, `hasNextPage` and `skip` (the
+offset of the page's first row). The outcome is the status code, not a member. Without `Paged`, a list
+query answers a bare JSON array (`[{…}, {…}]`), every row there is: fine for a short list, and a client
+written against one shape breaks on the other.
+
+A query with nothing to filter or sort declares no member at all, paged or not:
+
+```csharp
+[Query<Category, CategoryDto>(Paged = true)]
+[Endpoint(HttpVerb.Get, "api/categories")]
+public partial class ListCategoriesQuery;
+```
 
 ### Do not hand-write a version into the route
 
@@ -440,17 +458,17 @@ document the errors it returns.
     <ProjectReference Include="..\MyApp.Sales\MyApp.Sales.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Pragmatic.Composition.Host" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Endpoints.AspNetCore" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Result.AspNetCore" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Persistence.EFCore" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Migrations" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Internationalization.AspNetCore" Version="1.0.0-alpha.6" />
+    <PackageReference Include="Pragmatic.Composition.Host" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Endpoints.AspNetCore" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Result.AspNetCore" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Persistence.EFCore" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Migrations" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Internationalization.AspNetCore" Version="1.0.0-alpha.7" />
     <!-- ⚠ required: who calls. Users → this package; deliberately none → [AnonymousHost] instead.
          With neither, the build stops on PRAG1695. -->
-    <PackageReference Include="Pragmatic.Identity.AspNetCore" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.Endpoints.OpenApi" Version="1.0.0-alpha.6" />
-    <PackageReference Include="Pragmatic.SourceGenerator" Version="1.0.0-alpha.6">
+    <PackageReference Include="Pragmatic.Identity.AspNetCore" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.Endpoints.OpenApi" Version="1.0.0-alpha.7" />
+    <PackageReference Include="Pragmatic.SourceGenerator" Version="1.0.0-alpha.7">
       <IncludeAssets>analyzers; build; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -548,7 +566,7 @@ dotnet run --project src/MyApp.Host
 
 Available endpoints:
 
-- `POST /api/orders`: create order → `201` with the created entity.
+- `POST /api/orders`: create order → `201` with `{"id": "…"}` (§6).
 - `GET  /api/orders?orderNumber=...&minTotal=...&page=1&pageSize=20`: paged search → `200`.
 - `POST /api/orders/adjust-total`: custom action → `201`, or `404` (`NOT_FOUND`) if the id is unknown.
 

@@ -122,6 +122,7 @@ public sealed class UserClaims(IReadRepository<AppUser> users) : IUserClaimsCont
         claims.DisplayName = user.DisplayName;
         claims.Roles.Add(user.Role.ToString());      // roles, not permissions: the host maps them per request
         // claims.Subject = a pseudonym, so ownership and the audit trail never record an email
+        // claims.Email = null, for the same reason
     }
 }
 
@@ -139,6 +140,9 @@ the stamp yourself whenever what the token claims stops being true (a role chang
 (`pragmatic-use-authorization`), so changing what a role may do needs no new token.
 
 A module that must sign a token itself depends on `IAccessTokenIssuer`, never on `JwtTokenGenerator`.
+
+`ICurrentUser.Email` is the address the token carries, under every scheme: the local token writes the
+account's, and OIDC and Keycloak read the provider's `email` claim.
 
 ## External providers
 
@@ -159,12 +163,37 @@ app.UseKeycloakAuthentication(k =>
 });
 ```
 
-Keycloak maps `realm_access` roles and `preferred_username`; with a confidential client it registers
+Keycloak maps `realm_access` roles and `preferred_username`: `DisplayName` is the username, and
+`Claims["name"]` is the provider's full name, with the username under `Claims["preferred_username"]`.
+With a confidential client it registers
 `IKeycloakAdminClient` for provisioning users and synchronising roles. `AllowedRoles` and `RolePrefix`
 narrow the realm roles mapped (left empty they mean every one); `MapRealmRoles = false` maps none, for an
-application whose roles come from Authorization.Management or another store. There is no just-in-time
-provisioning of a local user on first external sign-in: map the token's subject to your entity with
-`[PragmaticUser(MatchClaim = "sub")]`, or create the row in your own first-use operation.
+application whose roles come from Authorization.Management or another store.
+
+A local user for a subject the provider signed in is created on its first request when the
+`[PragmaticUser]` entity implements `IProvisionedOnSignIn<TSelf>`:
+
+```csharp
+[Entity]
+[PragmaticUser(MatchClaim = "sub")]
+public partial class AppUser : IEntity, IProvisionedOnSignIn<AppUser>
+{
+    public LocalIdentity? Identity { get; set; }
+
+    public static AppUser Provision(ExternalSignIn signIn)      // its key must be signIn.IdentityKey
+    {
+        var user = Create();
+        user.Identity = new LocalIdentity { ExternalIdentityKey = signIn.IdentityKey, ProvisionSource = ProvisionSource.Jit };
+        return user;
+    }
+}
+```
+
+The generator writes `AppUser.SignInProvisioner` (find by key, else `Provision` and save), routes the
+resolver through it, adds a startup step that runs it on every authenticated request, and puts a unique
+index on the key, so two first requests write one user and both succeed. Do not write the find-or-create
+by hand. The match must be the external identity key (`sub` and a property named `ExternalIdentityKey`),
+or `PRAG1017`. Without the interface nothing is created: the subject's first request finds no user.
 
 ## Outside a request
 

@@ -4,7 +4,7 @@ Part of `pragmatic-use-persistence`, which keeps what most tasks need. This file
 what a task reads only when it reaches it.
 
 
-Five attributes that carry their weight and are easy to miss.
+Six attributes that carry their weight and are easy to miss.
 
 **`[Invariant]`: a rule about the whole aggregate.** A parameterless instance method returning
 `bool` and **at least `internal`**. It runs after the operation's body and *before* persist; a `false`
@@ -71,6 +71,56 @@ caller goes through.
 **`[Audited]` on the entity** records who changed what and when, without a line of your code: with
 `Pragmatic.Audit.EFCore` referenced, the host registers `AuditDbContext` and `AddAuditTrail()` on the
 entity's database, whose migration creates the trail's tables.
+
+**`[OptionSet]` on an enum: stored and sent by a key, not by its number.** A plain enum is stored as
+its number, so reordering or renumbering its members silently reinterprets every row already written.
+An option set is stored as a text key (column of 64) on EF Core, the Sql engine and the documents
+engine, inside a `[ValueObject]` too, and it travels as that key in JSON, routes, queries, the
+OpenAPI document and both generated clients.
+
+```csharp
+[OptionSet]
+public enum DispatchState
+{
+    Planned,                      // key "planned": the member's name, camelCased
+    [Option("on-the-road")] Moving,
+    Delivered,
+    [Option(Active = false)] Held, // kept for the rows that hold it, no longer offered
+}
+```
+
+The generated `DispatchStateOptions` converts both ways (`ToKey`, `TryFromKey`, `FromKey`) and answers
+`IsActive`. A stored key no member declares throws when read: it is a row something else wrote, not a
+default. A key is the contract, so rename the member freely and never the key.
+
+⚠️ **Inactive means "may not be chosen", not "may not exist".** A mutation that sets an inactive option
+is refused with `validation.option.inactive` (422), on the root and on nested child mutations alike; one
+that sends back the value the row already holds, or leaves it out, passes, so old rows stay editable.
+
+Refused at compile time: two members with one key (**PRAG0643**), a `[Flags]` enum (**PRAG0644**), an
+enum nested in a type (**PRAG0645**), a key that is empty or over 64 characters (**PRAG0646**).
+
+**A lookup row retired, not deleted**: `[Lookup(Active = nameof(IsActive))]` names the `bool` property
+that says whether a row may still be chosen. A generated mutation that sets a key to a retired row is
+refused with 422 `validation.option.inactive`, read from the lookup cache; one that keeps the key the
+entity already held passes. A name that is not a readable `bool` property is **PRAG0647**.
+
+**A list each tenant edits**: `[TenantOptions("segment")]` on a `string` member. The generator writes
+one `{Boundary}Option` table per boundary (set, key, `LocalizedString` label, active, order; per tenant
+when the entity is an `ITenantEntity`), and with Actions `POST`/`PUT /api/{boundary}/options` and
+`GET /api/{boundary}/options/{set}` under `{boundary}.options.manage` / `.read`. A generated mutation that
+sets a key the tenant has not listed answers 422 `validation.option.unknown`, a retired one
+`validation.option.inactive`; keeping the held key passes. Not a string: **PRAG0648**; a set name empty
+or over 64 characters: **PRAG0649**.
+
+**An option's label, in the caller's language**: on a DTO, `[OptionLabel("Segment")] string? SegmentLabel`
+reads the label of the option the member holds: an `[OptionSet]` enum's from the translation files, a
+`[TenantOptions]` member's from the tenant's table, a foreign key's from the `[Lookup(Label = …)]` member
+of the row (**PRAG0653** if it is not text). On a `[Query]`, `[Sort(MapTo = "Segment", ByLabel = true)]`
+and `[Filter(MapTo = "Segment", ByLabel = true)]` order and match by that label, computed in the database.
+A `LocalizedString` is read there in the culture, its language, then `en` only — not the app's fallback
+chain. A member with no option: **PRAG0654**; `ByLabel` outside a `[Query]`: **PRAG0655**. A table's label
+is read by the query, never by `FromEntity`; a hand-built EF Core context calls `UseOptionLabels()`.
 
 **`[GenerateHierarchy]` on a self-referencing entity** generates `GetDescendants` /
 `GetAncestors` as recursive CTEs, so a tree query is one call and one round trip instead of a loop.
