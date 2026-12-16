@@ -143,9 +143,9 @@ dotnet run --project src/<App>.Host      # then GET /openapi/v1.json
 dotnet test <test-project> --no-restore -v minimal
 ```
 
-The first `dotnet run`, in Development, prints each log twice, the second time as OpenTelemetry's
-multi-line `LogRecord.Timestamp:` block, and a block per trace: the console exporter the host adds in
-Development. `Telemetry:Enabled=false` turns it off (see "Build & run" in the solution template).
+The first `dotnet run`, in Development, prints each log once. `Telemetry:ConsoleExporter=true` adds
+OpenTelemetry's console exporters (see "Build & run" in the solution template). `GET /health` names
+each database the host composes and answers `503` when one does not answer.
 
 Two checks that the defaults are in, before calling the application done:
 
@@ -155,5 +155,7 @@ Two checks that the defaults are in, before calling the application done:
 - A request a rule refuses answers `422` with both `errors` (the keys) and `messages` (the
   sentences of `translations/en.json`). No `messages` at all means `LocalizeProblemDetails()` is
   missing, or the file's culture is not the one the request is answered in.
+  A body that leaves out a `required` member answers the same `422`, `validation.required` under the
+  member's name, as one that sends it empty.
 
 For analyzer/package validation, follow the consumer flow in `../pragmatic-ecosystem/references/verification.md`.

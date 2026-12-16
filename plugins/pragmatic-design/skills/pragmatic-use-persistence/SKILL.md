@@ -22,10 +22,10 @@ For HTTP APIs exposed from these mutations/queries: see `pragmatic-use-actions-e
 ## Packages
 
 ```xml
-<PackageReference Include="Pragmatic.Persistence" Version="1.0.0-alpha.6" />
-<PackageReference Include="Pragmatic.Persistence.EFCore" Version="1.0.0-alpha.6" />        <!-- EF runtime -->
-<PackageReference Include="Pragmatic.Migrations" Version="1.0.0-alpha.6" />                <!-- schema diff -->
-<PackageReference Include="Pragmatic.SourceGenerator" Version="1.0.0-alpha.6">
+<PackageReference Include="Pragmatic.Persistence" Version="1.0.0-alpha.7" />
+<PackageReference Include="Pragmatic.Persistence.EFCore" Version="1.0.0-alpha.7" />        <!-- EF runtime -->
+<PackageReference Include="Pragmatic.Migrations" Version="1.0.0-alpha.7" />                <!-- schema diff -->
+<PackageReference Include="Pragmatic.SourceGenerator" Version="1.0.0-alpha.7">
   <IncludeAssets>analyzers; build; buildtransitive</IncludeAssets>
   <PrivateAssets>all</PrivateAssets>
 </PackageReference>
@@ -81,7 +81,7 @@ All code under `MyApp.Sales.*` belongs to the `Sales` boundary. Sub-folders (`Or
 [Entity]
 [Auditable]
 [SoftDelete(Cascade = true)]
-public partial class Order
+public partial class Order : IEntity
 {
     [LogicKey]
     [GeneratedValue("ORD-{YYYY}{MM}-{SEQ:5}")]
@@ -155,6 +155,15 @@ public partial class SalesDbContext
 
 ⚠️ The hook changes the model **EF holds in memory**, not the database: `Pragmatic.Migrations` builds the schema from the generated schema, which reads the declarations, not this method. A value conversion or a query-side setting belongs here; an index, a column or a table added here is not migrated: a unique index is declared with `[Unique]`, a table with an `[Entity]`. The migration context (`{Database}MigrationDbContext`) has its own hook and is not affected by this one.
 
+**snake_case names**: set the property once for the solution, never in one project.
+
+```xml
+<!-- Directory.Build.props -->
+<PragmaticNamingConvention>SnakeCase</PragmaticNamingConvention>
+```
+
+Every table, column, key and index the generator derives becomes snake_case on all three engines and in the migrated schema (`OrderLine.CustomerId` → `order_lines.customer_id`); a documents collection and its fields too. `[Table]` and `[Column]` stay as written, and a package's tables (outbox, audit trail, jobs, a `[UsePackage]` entity) keep their names. A module built under a different convention is **PRAG0656** in the host. ⚠️ On an existing database, switching renames nothing: the migrator plans every old table as a breaking `DROP TABLE` beside a new, empty one.
+
 ### 4. Migrations
 
 `Pragmatic.Migrations` replaces EF Migrations:
@@ -177,12 +186,12 @@ Generated automatically. Inject it into mutations/handlers:
 
 ```csharp
 public sealed class CompleteOrder(
-    Order.Repository orders,                                          // concrete: GetByOrderNumberAsync
+    IRepository<Order> orders,
     [FromKeyedServices(typeof(SalesBoundary))] IUnitOfWork uow)       // keyed; unkeyed does not resolve
 {
     public async Task<Result<Order, NotFoundError>> Handle(string code, CancellationToken ct)
     {
-        var order = await orders.GetByOrderNumberAsync(code, ct);   // from [LogicKey], concrete repo only
+        var order = await orders.GetByOrderNumberAsync(code, ct);   // from [LogicKey]: an extension on IReadRepository<Order>
         if (order is null) return NotFoundError.Create("Order", code);   // Pragmatic.Result.Http
         order.MarkPaid();
         await uow.SaveChangesAsync(ct);
@@ -191,8 +200,9 @@ public sealed class CompleteOrder(
 }
 ```
 
-⚠️ Two resolution details the compiler will not catch. `GetByOrderNumberAsync` is on the **concrete**
-`Order.Repository`, so injecting `IRepository<Order>` does not compile against it. And
+⚠️ Two details the compiler will not catch. Inject `IRepository<Order>`, not the concrete
+`Order.Repository`: in an action a field of a concrete type is **PRAG0419** and is not injected, and
+`GetByOrderNumberAsync` is generated as an extension on `IReadRepository<Order>` for exactly that reason. And
 `IUnitOfWork` is registered **keyed by the boundary marker**; inject it unkeyed and the container
 throws at resolution, not at build.
 
@@ -218,39 +228,13 @@ and an `Id` you declared yourself as a column stays a column.
 
 ### Where each generated helper hangs
 
-The generator writes helpers in three places, and knowing which is which is the difference between
-finding them and concluding they do not exist.
-
-| Generated | Hangs off | Reach it with |
-|---|---|---|
-| `GetByIdAsync(id, includes)`, `GetBy{LogicKey}Async`, the bulk methods, `SaveChangesAsync` | the **concrete** `{Entity}.Repository` | inject the nested type, not `IRepository<T>` |
-| `{Entity}Specifications.ById(...)` and one per key | a static class | `repo.FindAsync(OrderSpecifications.ByCode(code), ct)` |
-| `ById(this IQueryable<T>, …)`, `Active()`, `ActiveAt(date)`, `WithIncludesFor{Dto}()` | `IQueryable<T>` | `repo.Query().Active().ActiveAt(when)` |
-| `IncludeHistory(IQueryFilterToggle)`: a scope that lifts the temporal filter | the **entity type**, static | `using (UserRole.IncludeHistory(filters)) { … repo.Query() … }` |
-
-⚠️ **They are not on the repository, and that is deliberate.** `Query()` returns the `IQueryable<T>` the
-extensions compose on, so one member carries all of them, and the same extension works on a filtered
-set, a projection, or a queryable you assembled yourself. Mirroring each one onto the repository would
-double a surface that already has 25 members and give one operation two spellings, which is how the two
-drift.
-
-The cost is discoverability: typing `repo.` does not show them. The composition to remember is
-**`repo.Query()` first, then the extension**:
-
-```csharp
-var current = await _roles.Query()
-    .ForUser(userId)          // generated by [TemporalRelation<User>]
-    .Active()                 // generated: hides history
-    .ToListAsync(ct);
-
-var byCode = await _orders.FindAsync(OrderSpecifications.ByCode("ORD-1"), ct);
-```
-
-⚠️ **`GetBy{LogicKey}Async` is NOT on the interface**: it, the `includes` overload of `GetByIdAsync`,
-the bulk methods and `SaveChangesAsync` live on the concrete nested `{Entity}.Repository`. Inject that
-type when you need them. Commit is via `IUnitOfWork` (the generated invoker does it for
-mutations/actions), which also carries `Detach`, `State`, `SavepointAsync` and
-`RollbackToSavepointAsync`.
+`GetBy{LogicKey}Async` is an extension on `IReadRepository<T>`: call it on the `IRepository<T>` an operation
+injects, never through the concrete `{Entity}.Repository` (in an action that field is **PRAG0419**, not
+injected). Create-or-update by the same key is `UpsertByLogicKeyAsync(entity, ct)` on the
+`IBulkRepository<T>` an operation injects, on every engine; on an entity without a
+`[LogicKey]` it is **PRAG0689**. The other helpers hang off the concrete repository, a static `{Entity}Specifications` class,
+`IQueryable<T>` or the entity type; which is which, and why `repo.` does not show them, is in
+**[references/generated-helpers.md](references/generated-helpers.md)**.
 
 ### 6. Declarative queries
 
@@ -287,9 +271,13 @@ public partial class SearchOrdersQuery
 
 **`Paged = true` writes the paging surface**: `Page = 1`, `PageSize = 20`. Write them by hand only
 to change the defaults; declaring both is **PRAG0727**, because the generated half cannot add a member
-the author already wrote.
+the author already wrote. A page is read in the order of the `[Sort]` defaults, or of the entity's key
+when no sort applies (**PRAG0746**, info, on a paged query with no `[Sort]`): pages stay stable.
 
-Generates `Apply(IQueryable<Order>)` with conditional filters, sort, paging, and `Projection: Expression<Func<Order,OrderSummary>>` (auto-generated if fields match; otherwise add `[MapFrom<Order>]` on `OrderSummary`; see `pragmatic-use-foundation`).
+Generates `Apply(IQueryable<Order>)` with conditional filters, sort and paging, projected through
+`OrderSummary.Projection`. That member exists only when the result type declares **both**
+`[MapFrom<Order>]` and `[GenerateProjection]`; with either missing the build stops on **PRAG0704**
+(see `pragmatic-use-foundation`).
 
 The rest of the query surface is in **[references/queries.md](references/queries.md)**; read it when
 the task needs one of these:
@@ -305,7 +293,7 @@ the task needs one of these:
 
 ### 7. GridFilter (runtime operator selection)
 
-Use when the user selects the operator from the UI:
+Use when the user selects the operator from the UI. Read it with `await Filter.LoadAsync(repository, ct)`, the page and its total on every engine; `Apply(IQueryable)` is EF Core's alone:
 
 ```csharp
 [GridFilter<Order>]
@@ -350,7 +338,7 @@ public enum OrderStatus { [InitialState] Draft,
 
 [Entity]
 [StateMachine<OrderStatus>]
-public partial class Order
+public partial class Order : IEntity
 {
     public OrderStatus Status { get; private set; }
 }
@@ -403,6 +391,12 @@ public partial class Order { ... }
 Multiple relations to the same type? `WithNavigation("UniqueName")` disambiguates them; without it
 **PRAG0612** (warning), and two navigations with one name are **PRAG0615**.
 Cross-boundary? FK only, no navigation, and nothing reports it, so plan for it.
+
+A natural key as the reference: `[Relation.ManyToOne<Country>(ToLogicKey = true)]`
+stores `CountryCode`, typed as the target's single `[LogicKey]`, with the database's foreign key on it
+(EF Core `HasPrincipalKey`, the Sql engine's joins and constraint). That key becomes unique for every
+row, soft-deleted ones included. A shape it cannot stand for (composite or nullable key, a tenant's key
+not `Scope = UniquenessScope.Global`, `[Lookup]`, self, another boundary, `OnSoftDelete`) is **PRAG0657**.
 
 ### 12. Declarations on the entity that generate more than a column
 

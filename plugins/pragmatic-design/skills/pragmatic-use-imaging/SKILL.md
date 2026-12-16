@@ -1,23 +1,25 @@
 ---
 name: pragmatic-use-imaging
-description: Use when the app makes thumbnails, converts or resizes uploads, strips metadata, applies filters or renders QR codes (Pragmatic.Imaging, a native AOT-friendly binding, no ImageSharp or SkiaSharp).
+description: Use when the app makes thumbnails, converts or resizes uploads, strips metadata, applies filters, draws SVG to pixels or renders QR codes (Pragmatic.Imaging, AOT-friendly, managed but AVIF, no ImageSharp or SkiaSharp).
 ---
 
 # Pragmatic Use Imaging
 
-**Covers:** Server-side image processing with Pragmatic.Imaging: decode and encode PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF; resize, thumbnail, crop, rotate; filters, QR codes, EXIF stripping, upload limits. AOT-friendly native binding, no ImageSharp or SkiaSharp.
+**Covers:** Server-side image processing with Pragmatic.Imaging: decode and encode PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, TGA, PBM/PGM/PPM, QOI; SVG drawn to pixels; resize, thumbnail, crop, rotate; filters, QR codes, EXIF orientation and stripping, upload limits. AOT-friendly, no ImageSharp or SkiaSharp.
 
-`Pragmatic.Imaging` is a small managed binding over a Rust native library (built on the `image` crate).
-It gives server-side .NET code a predictable, AOT-friendly image pipeline without a heavy managed
-dependency. The core APIs are **static or fluent**, with no DI required.
+`Pragmatic.Imaging` is a small image pipeline: PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, TGA, PNM, QOI, SVG
+(read), every operation and QR codes run on its managed engine (`Pragmatic.Imaging.Codecs`); only AVIF still
+goes through a Rust native library (built on the `image` crate). It gives server-side .NET code a predictable, AOT-friendly image pipeline
+without a heavy managed dependency. The core APIs are **static or fluent**, with no DI required.
 
 ## When to use
 
 - Thumbnailing / resizing / format-converting user uploads or stored images.
-- Stripping EXIF metadata (privacy) via re-encode.
+- Stripping EXIF metadata (privacy): a JPEG or PNG keeps its pixels byte for byte.
 - Inspecting an upload's dimensions/format cheaply **before** a full decode.
 - Applying filters (grayscale, blur, sharpen, brightness, contrast).
 - Generating QR code PNGs.
+- Rendering an SVG (an icon, a logo, a chart) to a PNG at the size needed.
 
 For PDF/DOCX/CSV/XLSX documents use `pragmatic-use-documents` instead; this module is pixels, not pages.
 
@@ -27,11 +29,12 @@ For PDF/DOCX/CSV/XLSX documents use `pragmatic-use-documents` instead; this modu
 dotnet add package Pragmatic.Imaging
 ```
 
-> **Platform note.** The NuGet ships native binaries for **`win-x64`**, **`linux-x64`** and **`osx-arm64`**
-> (the macOS one is built by CI and not yet exercised by a test on macOS); any other RID needs a
-> locally-built native library (see the module's `native-deployment.md`). The library requires
-> **glibc** on Linux (Alpine/musl is not supported). A missing native binary fails at first use with
-> `DllNotFoundException`.
+> **Platform note.** Every format but AVIF, the operations and QR codes need no native library. For AVIF
+> the NuGet ships native binaries for **`win-x64`**, **`linux-x64`** and
+> **`osx-arm64`** (the macOS one is built by CI and not yet exercised by a test on macOS); any other RID
+> needs a locally-built native library (see the module's `native-deployment.md`). The library requires
+> **glibc** on Linux (Alpine/musl is not supported). A missing native binary fails at the first use of
+> AVIF with `DllNotFoundException`.
 
 ## Core entry points
 
@@ -46,8 +49,9 @@ dotnet add package Pragmatic.Imaging
 
 ## Fluent pipeline
 
-Load once, chain transforms, encode. **Always `using`**: the pipeline owns native memory. `Encode`
-does *not* dispose the pipeline, so you can encode several formats from one state.
+Load once, chain transforms, encode. **Always `using`**: the pipeline owns its pixels in native memory.
+`Encode` does *not* dispose the pipeline, so you can encode several formats from one state. A JPEG or PNG
+loads **upright**: its EXIF orientation is applied, and `Width`/`Height` are the shown size.
 
 ```csharp
 using Pragmatic.Imaging;
@@ -68,8 +72,9 @@ Transforms: `Resize(w,h,filter)`, `Thumbnail(maxW,maxH,filter,allowUpscale)`, `C
 Filters: `Grayscale()`, `Blur(sigma)`, `Sharpen(sigma,threshold)`, `Brightness(-255..255)`, `Contrast(-100..100)`.
 `ResizeFilter`: `Nearest`, `Triangle`, `CatmullRom`, `Gaussian`, `Lanczos3` (default).
 
-> **`quality` applies to JPEG only.** WebP encodes lossless, AVIF uses the library default, and
-> PNG/BMP/TIFF/GIF are lossless/paletted; `quality` is ignored for all of them.
+> **`quality` applies to JPEG and WebP.** WebP is written lossy at it, as SkiaSharp writes it; lossless
+> WebP is `EncodeWebP(WebPEncoding.Lossless)`. AVIF uses the library default, and PNG/BMP/TIFF/GIF are lossless/paletted;
+> `quality` is ignored for them.
 
 ## One-liners
 
@@ -78,7 +83,7 @@ byte[] thumb = await ImageConverter.ThumbnailAsync(bytes, maxWidth: 400, maxHeig
                                                    format: ImageFormat.Jpeg, quality: 90);
 byte[] webp  = await ImageConverter.ConvertAsync(bytes, ImageFormat.WebP);
 byte[] fixed = ImageConverter.Resize(bytes, 1024, 768);
-byte[] clean = ImageConverter.StripExif(bytes);   // drop metadata by re-encoding (lossy for JPEG)
+byte[] clean = ImageConverter.StripExif(bytes);   // drop EXIF/XMP; JPEG/PNG not re-encoded, orientation kept
 ```
 
 ## Inspect before decoding (upload validation)
@@ -138,9 +143,12 @@ first failure.
 ```csharp
 byte[] qr = QrCode.GeneratePng("https://example.com/pay/INV-2026-0001", moduleSize: 8, margin: 2);
 QrCode.GeneratePng("payload", output: stream);
+QrCode.GeneratePng("INV-2026-0001", errorCorrection: QrErrorCorrection.H); // in Pragmatic.Imaging.Codecs.Barcodes
 ```
 
-Always PNG, black on white, Medium error-correction. No colour/logo/ECC tuning.
+Always PNG, black on white. Error correction L, M (default), Q or H. The UTF-8 text is split into numeric,
+alphanumeric and byte segments, so digits and upper-case text fit a smaller symbol: at level M up to 2,331 bytes,
+3,391 upper-case characters or 5,596 digits. No colour or logo.
 
 ## Error handling
 
@@ -160,8 +168,8 @@ catch (ImagingException ex) when (ex.Reason is ImagingError.MaxMegapixelsExceede
 
 `ImagingError`: `DecodeFailed`, `EncodeFailed`, `UnsupportedFormat`, `InputTooLarge`,
 `MaxWidthExceeded`, `MaxHeightExceeded`, `MaxMegapixelsExceeded`, `FormatNotAllowed`, `NativeError`.
-**Argument-shape mistakes** (zero dimension, out-of-bounds crop, non-quarter-turn rotate, empty QR
-text) throw `ArgumentException`, not `ImagingException`.
+**Argument-shape mistakes** (zero dimension, out-of-bounds crop, non-quarter-turn rotate, a negative
+blur sigma, empty or too-long QR text) throw `ArgumentException`, not `ImagingException`.
 
 ## Optional DI
 
@@ -179,13 +187,16 @@ services.AddPragmaticImaging(ImagingOptions.Strict);   // in an IStartupStep, or
 - **Dispose the pipeline** (`using`): it owns native memory the GC can't reclaim promptly.
 - **Not thread-safe**: one `ImagePipeline` per thread/task. `ImageInfo`/`QrCode`/`ImageConverter`/`ImageBatch` are safe (each opens its own pipeline).
 - **`Load(Stream)` drains the stream**: rewind if you need to re-read.
-- **EXIF is stripped on any re-encode** (this is how `StripExif` works); orientation isn't auto-applied.
-  ⚠️ A portrait photo from a phone is stored landscape with an orientation tag: its thumbnail comes out
-  **sideways**, and after the re-encode the tag is gone. This library does not read the tag either; read
-  it before processing with an EXIF reader of your choice and apply `Rotate(...)`/`Flip*()` yourself, or
-  test your upload path with a real phone photo before relying on the thumbnails.
-- **sRGB assumed**; no colour-space conversion, no arbitrary-angle rotation, no text/draw, no animation (first frame only).
-- **Async methods offload native CPU work to the thread pool**; the `CancellationToken` is checked between operations, not during a native call.
+- **EXIF orientation is applied on load for JPEG and PNG**: a portrait phone photo comes out upright.
+  ⚠️ **Do not rotate by the tag yourself**: the image is already turned, and a `Rotate(...)` from the tag
+  turns it twice. Only JPEG and PNG apply the tag: for WebP, AVIF and TIFF, read it (`ImageMetadata.Read`)
+  and rotate. An encode writes no EXIF; `StripExif` keeps the orientation.
+- **`Load` reads the first frame** of an animated GIF, WebP or APNG; every frame is `ImageAnimation`'s.
+- **An SVG is drawn once, at load**: from then on it is a raster. Load it at the size you need
+  (`LoadSvg(svg, w, h)`) rather than at its own and resizing. Nothing outside the file is read: an image, font or
+  style sheet it names by file or URL is not drawn; only a `data:` URI image is. Text is drawn in Noto Sans whatever
+  `font-family` says, with no shaping; patterns, markers and filters other than `feGaussianBlur` are not drawn.
+- **Async methods offload CPU work to the thread pool**; the `CancellationToken` is checked between operations, not during a decode, encode or operation.
 
 ## Examples
 
